@@ -795,23 +795,26 @@ func SetTextMarkNode(node *ast.Node, n *html.Node, options *Options) {
 				node.TextMarkTextContent = util.GetTextMarkTextDataWithoutEscapeQuote(n)
 
 				if node.ContainTextMarkTypes("strong", "em", "s", "mark", "sup", "sub") {
-					// Improve some inline elements Markdown editing https://github.com/siyuan-note/siyuan/issues/9999
-					startBlank, endBlank := startEndBlank(node.TextMarkTextContent)
-					if startBlank == node.TextMarkTextContent {
-						// 纯空白节点只移动一次空白，避免同时作为首尾空白重复插入。
-						endBlank = ""
-					}
-					if "" != startBlank {
-						if !strings.HasSuffix(node.PreviousNodeText(), " ") && !strings.HasSuffix(node.PreviousNodeText(), "　") {
-							node.InsertBefore(&ast.Node{Type: ast.NodeText, Tokens: []byte(startBlank)})
+					// 编辑器行内标记的高亮范围包含首尾空格。
+					if !options.ProtyleWYSIWYG || n.DataAtom != atom.Span || !node.ContainTextMarkTypes("mark") {
+						// Improve some inline elements Markdown editing https://github.com/siyuan-note/siyuan/issues/9999
+						startBlank, endBlank := startEndBlank(node.TextMarkTextContent)
+						if startBlank == node.TextMarkTextContent {
+							// 纯空白节点只移动一次空白，避免同时作为首尾空白重复插入。
+							endBlank = ""
 						}
-					}
-					if "" != endBlank {
-						if !strings.HasPrefix(node.NextNodeText(), " ") && !strings.HasPrefix(node.NextNodeText(), "　") {
-							node.InsertAfter(&ast.Node{Type: ast.NodeText, Tokens: []byte(endBlank)})
+						if "" != startBlank {
+							if !strings.HasSuffix(node.PreviousNodeText(), " ") && !strings.HasSuffix(node.PreviousNodeText(), "　") {
+								node.InsertBefore(&ast.Node{Type: ast.NodeText, Tokens: []byte(startBlank)})
+							}
 						}
+						if "" != endBlank {
+							if !strings.HasPrefix(node.NextNodeText(), " ") && !strings.HasPrefix(node.NextNodeText(), "　") {
+								node.InsertAfter(&ast.Node{Type: ast.NodeText, Tokens: []byte(endBlank)})
+							}
+						}
+						node.TextMarkTextContent = strings.TrimSpace(node.TextMarkTextContent)
 					}
-					node.TextMarkTextContent = strings.TrimSpace(node.TextMarkTextContent)
 					if !options.KeepEscaped && !node.ContainTextMarkTypes("code") {
 						// Improve the unescaping of copied block contents https://github.com/siyuan-note/siyuan/issues/16136
 						node.TextMarkTextContent = html.UnescapeHTMLStr(node.TextMarkTextContent)
