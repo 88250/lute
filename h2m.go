@@ -1849,6 +1849,17 @@ func (lute *Lute) genASTByDOM(n *html.Node, tree *parse.Tree) {
 			return
 		}
 
+		if strings.Contains(class, "katex") {
+			if tex, block := kaTeXFormula(n); "" != tex {
+				if block {
+					appendMathBlock(tree, tex)
+				} else {
+					appendInlineMath(tree, tex)
+				}
+				return
+			}
+		}
+
 		// The browser extension supports Zhihu formula https://github.com/siyuan-note/siyuan/issues/5599
 		if tex := strings.TrimSpace(util.DomAttrValue(n, "data-tex")); "" != tex {
 			if (strings.Contains(util.DomAttrValue(n, "class"), "math-inline") && ((nil != n.PrevSibling || nil != n.NextSibling) || lute.parentIs(n, atom.Table))) ||
@@ -2362,6 +2373,34 @@ func normalizeNestedTextMarkDOM(n *html.Node) {
 		}
 		n.AppendChild(wrapper)
 	}
+}
+
+func kaTeXFormula(n *html.Node) (tex string, block bool) {
+	classes := strings.Fields(util.DomAttrValue(n, "class"))
+	display := slices.Contains(classes, "katex-display")
+	if !display && !slices.Contains(classes, "katex") {
+		return "", false
+	}
+	mathML := util.DomChildByTypeAndClass(n, atom.Span, "katex-mathml")
+	if nil == mathML {
+		return "", false
+	}
+	for _, math := range util.DomChildrenByType(mathML, atom.Math) {
+		for _, annotation := range util.DomChildrenByType(math, atom.Annotation) {
+			if "application/x-tex" == util.DomAttrValue(annotation, "encoding") {
+				if tex = strings.TrimSpace(util.DomText(annotation)); "" != tex {
+					block = display || "block" == util.DomAttrValue(math, "display")
+					// 旧剪藏会用单独的段落包裹块级公式，保留该结构的上下文判断。
+					if !block && nil != n.Parent && atom.P == n.Parent.DataAtom && nil == n.PrevSibling &&
+						(nil == n.NextSibling || html.TextNode == n.NextSibling.Type && "" == strings.TrimSpace(n.NextSibling.Data)) {
+						return "", false
+					}
+					return tex, block
+				}
+			}
+		}
+	}
+	return "", false
 }
 
 func appendInlineMath(tree *parse.Tree, tex string) {

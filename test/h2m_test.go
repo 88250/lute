@@ -396,6 +396,28 @@ func TestHTML2MdLanguageMath(t *testing.T) {
 	}
 }
 
+func TestHTML2MdKaTeX(t *testing.T) {
+	luteEngine := lute.New()
+	luteEngine.SetAutoSpace(false)
+	const inline = `<span class="katex"><span class="katex-mathml"><math><semantics><mi>x</mi><annotation encoding="application/x-tex">W_R^*(f)</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">x</span></span>`
+	const blockMathML = `<span class="katex"><span class="katex-mathml"><math display="block"><semantics><mi>y</mi><annotation encoding="application/x-tex">W_I(f)</annotation></semantics></math></span><span class="katex-html">y</span></span>`
+	tests := []parseTest{
+		{"nested inline formulas", "<html><body><!--StartFragment-->得到 <span><span>" + inline +
+			"</span></span> 和 <span><span>" + inline + "</span></span>。<!--EndFragment--></body></html>",
+			"得到 $W_R^*(f)$ 和 $W_R^*(f)$。\n"},
+		{"standalone inline formula", "<span><span>" + inline + "</span></span>", "$W_R^*(f)$\n"},
+		{"display wrapper", `<span class="katex-display">` + inline + "</span>", "$$\nW_R^*(f)\n$$\n"},
+		{"display MathML", blockMathML, "$$\nW_I(f)\n$$\n"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if md := luteEngine.HTML2Md(test.from); md != test.to {
+				t.Fatalf("expected %q, got %q", test.to, md)
+			}
+		})
+	}
+}
+
 var html2MdDisableSyntaxTests = []parseTest{
 
 	{"10", "<sup class=\"ss-footnote\" href=\"\" footnote-id=\"1\" data-title=\"这里，「空白符」是指 Unicode 通用类别（general category）为 Zs (space character) 的字符（即各类空格），再加上制表符（U+0009）、换行符（U+000A）、换页符（U+000C）、回车符（U+000D），以及行首和行尾。「标点符号」是指 Unicode 通用类别为 P (puncuation) 或 S (symbol) 的字符。\" tabindex=\"0\">1<div class=\"sup-tips\"><p>这里，「空白符」是指 Unicode 通用类别（general category）为 Zs (space character) 的字符（即各类空格），再加上制表符（U+0009）、换行符（U+000A）、换页符（U+000C）、回车符（U+000D），以及行首和行尾。「标点符号」是指 Unicode 通用类别为 P (puncuation) 或 S (symbol) 的字符。</p></div></sup>", "^1这里，「空白符」是指 Unicode 通用类别（general category）为 Zs (space character) 的字符（即各类空格），再加上制表符（U+0009）、换行符（U+000A）、换页符（U+000C）、回车符（U+000D），以及行首和行尾。「标点符号」是指 Unicode 通用类别为 P (puncuation) 或 S (symbol) 的字符。\n\n\n^\n"},
