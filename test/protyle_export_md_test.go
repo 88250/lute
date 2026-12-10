@@ -24,6 +24,32 @@ import (
 	"github.com/88250/lute/util"
 )
 
+func TestProtyleCodeBlockIncompleteDOM(t *testing.T) {
+	const content = "services:\n    sftpgo:\n        ports:\n            - 5080:5080\n"
+	for _, tc := range []struct {
+		name, action, body, language, code string
+	}{
+		{"empty toolbar", "", `<div class="hljs"><div></div><div contenteditable="true">` + content + `</div></div>`, "", content},
+		{"missing body", `<span class="protyle-action__language">yaml</span>`, "", "yaml", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := lute.New()
+			engine.SetProtyleWYSIWYG(true)
+			dom := `<div data-type="NodeCodeBlock" class="code-block"><div class="protyle-action">` + tc.action + `</div>` + tc.body + `</div>`
+			block := engine.BlockDOM2Tree(dom).Root.FirstChild
+			if block == nil || block.Type != ast.NodeCodeBlock || block.Next != nil {
+				t.Fatal("expected one code block")
+			}
+			if info := block.ChildByType(ast.NodeCodeBlockFenceInfoMarker); info == nil || string(info.CodeBlockInfo) != tc.language {
+				t.Fatalf("expected code language %q, got %+v", tc.language, info)
+			}
+			if code := block.ChildByType(ast.NodeCodeBlockCode); code == nil || string(code.Tokens) != tc.code {
+				t.Fatalf("expected code content %q, got %+v", tc.code, code)
+			}
+		})
+	}
+}
+
 func TestProtyleExportCodeBlockFence(t *testing.T) {
 	for _, tc := range []struct {
 		name, content, language, fence string

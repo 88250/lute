@@ -1223,13 +1223,15 @@ func (lute *Lute) genASTByBlockDOM(n *html.Node, tree *parse.Tree) {
 
 	if strings.Contains(class, "protyle-action") {
 		if ast.NodeCodeBlock == tree.Context.Tip.Type {
-			languageNode := n.FirstChild
 			language := ""
-			if nil != languageNode.FirstChild {
+			if languageNode := n.FirstChild; nil != languageNode && nil != languageNode.FirstChild {
 				language = languageNode.FirstChild.Data
 			}
 			tree.Context.Tip.AppendChild(&ast.Node{Type: ast.NodeCodeBlockFenceInfoMarker, CodeBlockInfo: util.StrToBytes(language)})
-			code := util.DomText(n.NextSibling.LastChild)
+			code := ""
+			if codeNode := n.NextSibling; nil != codeNode {
+				code = util.DomText(codeNode.LastChild)
+			}
 			if strings.HasSuffix(code, "\n\n"+editor.Caret) {
 				code = strings.TrimSuffix(code, "\n\n"+editor.Caret)
 				code += "\n" + editor.Caret + "\n"
