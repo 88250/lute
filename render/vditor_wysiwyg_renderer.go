@@ -894,9 +894,28 @@ func (r *VditorRenderer) renderParagraph(node *ast.Node, entering bool) ast.Walk
 	return ast.WalkContinue
 }
 
+func vditorTextTokens(node *ast.Node) []byte {
+	tokens := node.Tokens
+	if nil == node.Parent || ast.NodeParagraph != node.Parent.Type {
+		return tokens
+	}
+	// 段落中的双美元公式会另起一块，首次渲染时就去掉分段处的空白。
+	if nil != node.Next && ast.NodeMathBlock == node.Next.Type {
+		tokens = bytes.TrimRight(tokens, " \t")
+	}
+	if nil != node.Previous && ast.NodeMathBlock == node.Previous.Type {
+		// 四个空格或制表符可能引入缩进代码块。
+		trimmed := bytes.TrimLeft(tokens, " ")
+		if len(tokens)-len(trimmed) < 4 && (0 == len(trimmed) || '\t' != trimmed[0]) {
+			tokens = trimmed
+		}
+	}
+	return tokens
+}
+
 func (r *VditorRenderer) renderText(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
-		tokens := node.Tokens
+		tokens := vditorTextTokens(node)
 		if r.Options.FixTermTypo {
 			tokens = r.FixTermTypo(tokens)
 		}

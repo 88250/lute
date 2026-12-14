@@ -41,6 +41,31 @@ var mathTests = []parseTest{
 	{"0", "$$a^2 + b^2 = \\color{red}c^2$$\n", "<div class=\"language-math\">a^2 + b^2 = \\color{red}c^2</div>\n"},
 }
 
+func TestVditorMathBlockBoundary(t *testing.T) {
+	engine := lute.New()
+	for mode, convert := range map[string]func(string) string{
+		"IR":      func(md string) string { return engine.VditorIRDOM2Md(engine.Md2VditorIRDOM(md)) },
+		"WYSIWYG": func(md string) string { return engine.VditorDOM2Md(engine.Md2VditorDOM(md)) },
+	} {
+		for _, tc := range []struct{ input, want string }{
+			{"text: $$a=b$$", "text:\n\n$$\na=b\n$$\n"},
+			{"text: $$a=b$$ end", "text:\n\n$$\na=b\n$$\n\nend\n"},
+			{"text: $$a=b$$    code", "text:\n\n$$\na=b\n$$\n\n```\ncode\n```\n"},
+			{"> - text: $$a=b$$", "> - text:\n>   $$\n>   a=b\n>   $$\n"},
+			{"text:  $$a  b$$", "text:\n\n$$\na  b\n$$\n"},
+			{"text: $a=b$", "text: $a=b$\n"},
+			{"```\ntext: $$a=b$$  \n```", "```\ntext: $$a=b$$  \n```\n"},
+		} {
+			if got := convert(tc.input); got != tc.want {
+				t.Errorf("%s: %q became %q, want %q", mode, tc.input, got, tc.want)
+			}
+			if got := convert(tc.want); got != tc.want {
+				t.Errorf("%s: second pass changed %q to %q", mode, tc.want, got)
+			}
+		}
+	}
+}
+
 func TestMath(t *testing.T) {
 	luteEngine := lute.New()
 	luteEngine.SetHeadingID(true)

@@ -1137,7 +1137,7 @@ func (r *VditorIRRenderer) renderParagraph(node *ast.Node, entering bool) ast.Wa
 
 func (r *VditorIRRenderer) renderText(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
-		tokens := node.Tokens
+		tokens := vditorTextTokens(node)
 		if r.Options.FixTermTypo {
 			tokens = r.FixTermTypo(tokens)
 		}
