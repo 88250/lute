@@ -101,7 +101,7 @@ func (t *Tree) walkParseInline(node *ast.Node) {
 		}
 
 		// 生成该块节点的行级子节点
-		t.parseInline(node, ctx)
+		displays := t.parseInline(node, ctx)
 
 		// 处理该块节点中的强调、加粗和删除线
 		t.processEmphasis(nil, ctx)
@@ -122,6 +122,10 @@ func (t *Tree) walkParseInline(node *ast.Node) {
 
 		if t.Context.ParseOption.Emoji {
 			t.emoji(node)
+		}
+		// 样式配对后从后向前拆分，避免反复移动剩余的段落内容。
+		for i := len(displays) - 1; i >= 0; i-- {
+			liftLatexMathBlock(displays[i])
 		}
 		return
 	} else if ast.NodeCodeBlock == typ {

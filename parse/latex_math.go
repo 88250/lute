@@ -57,6 +57,61 @@ func matchLatexMath(tokens []byte, block bool) (content []byte, consumed int, in
 	return nil, 0, false
 }
 
+// 将同段公式提升到段落层级，补齐公式两侧的强调标记。新段落的行级内容已解析，无需再次解析。
+func liftLatexMathBlock(math *ast.Node) {
+	for parent := math.Parent; parent != nil; parent = math.Parent {
+		paragraph := parent.Type == ast.NodeParagraph
+		for _, n := range []*ast.Node{math.Previous, math.Next} {
+			if n == nil {
+				continue
+			}
+			if n.Type == ast.NodeText {
+				if n == math.Previous {
+					n.Tokens = bytes.TrimRight(n.Tokens, " \t")
+				} else {
+					n.Tokens = bytes.TrimLeft(n.Tokens, " \t")
+				}
+			}
+			if n.Type == ast.NodeSoftBreak || n.Type == ast.NodeHardBreak || n.Type == ast.NodeText && len(n.Tokens) == 0 {
+				n.Unlink()
+			}
+		}
+		var end *ast.Node
+		if !paragraph {
+			end = parent.LastChild
+		}
+		if math.Next != end {
+			tail := &ast.Node{Type: parent.Type}
+			if !paragraph {
+				open := parent.FirstChild
+				tail.AppendChild(&ast.Node{Type: open.Type, Tokens: open.Tokens})
+			}
+			for math.Next != end {
+				tail.AppendChild(math.Next)
+			}
+			if !paragraph {
+				tail.AppendChild(&ast.Node{Type: end.Type, Tokens: end.Tokens})
+			}
+			parent.InsertAfter(tail)
+		}
+		if paragraph && math.Previous == nil {
+			parent.Type = ast.NodeMathBlock
+			math.Unlink()
+			for math.FirstChild != nil {
+				parent.AppendChild(math.FirstChild)
+			}
+			return
+		}
+		parent.InsertAfter(math)
+		if paragraph {
+			return
+		}
+		if parent.FirstChild.Next == end {
+			parent.Unlink()
+		}
+	}
+}
+
 // Look ahead without advancing the real lexer. Unclosed delimiters remain ordinary Markdown.
 // Container prefixes are checked so a delimiter outside a quote or list cannot close its formula.
 func (t *Tree) latexMathBlockClosed(container *ast.Node) bool {

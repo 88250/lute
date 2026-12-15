@@ -1,6 +1,7 @@
 package lute
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/88250/lute/html"
@@ -21,15 +22,13 @@ func normalizeLatexMathDOM(root *html.Node, inline bool) {
 	}
 	var refs []latexMathDOMText
 	var text strings.Builder
-	type run struct {
-		refs []latexMathDOMText
-		text string
-	}
-	var runs []run
-	boundary := false
+	var blocks []*html.Node
+	display := root.DataAtom == atom.Body || root.DataAtom == atom.P || root.DataAtom == atom.Div ||
+		root.DataAtom == atom.Section || root.DataAtom == atom.Li || root.DataAtom == atom.Blockquote ||
+		root.DataAtom == atom.Td || root.DataAtom == atom.Th
 	flush := func() {
 		if len(refs) > 0 {
-			runs = append(runs, run{refs, text.String()})
+			blocks = append(blocks, replaceLatexMathDOMRun(refs, text.String(), inline, display)...)
 		}
 		refs = nil
 		text.Reset()
@@ -47,31 +46,45 @@ func normalizeLatexMathDOM(root *html.Node, inline bool) {
 			return
 		}
 		if skipLatexMathDOM(n) {
-			boundary = true
 			flush()
+			// 网页划选的 KaTeX 带有独立的显示类型，不能让段落中的其他文字将其降为行级公式。
+			if display && n.DataAtom == atom.Span && domAttr(n, "data-type") == "" && strings.Contains(domAttr(n, "class"), "katex") {
+				if tex, block := kaTeXFormula(n); tex != "" {
+					if latexMathDisplay(n, block) {
+						math := latexMathBlockDOM(tex)
+						n.InsertBefore(math)
+						blocks = append(blocks, math)
+						n.Unlink()
+					} else if block {
+						n.InsertBefore(latexMathInlineDOM(tex))
+						n.Unlink()
+					}
+				}
+			}
 			return
 		}
 		if isLatexMathInlineDOM(n) {
-			for child := n.FirstChild; child != nil; child = child.NextSibling {
+			for child := n.FirstChild; child != nil; {
+				next := child.NextSibling
 				collect(child)
+				child = next
 			}
 			return
 		}
 		flush()
-		boundary = true
 		normalizeLatexMathDOM(n, inline)
 	}
-	// Snapshot children: replacements can insert siblings while runs are flushed.
-	var children []*html.Node
-	for child := root.FirstChild; child != nil; child = child.NextSibling {
-		children = append(children, child)
-	}
-	for _, child := range children {
+	for child := root.FirstChild; child != nil; {
+		next := child.NextSibling
 		collect(child)
+		child = next
 	}
 	flush()
-	for _, run := range runs {
-		replaceLatexMathDOMRun(root, run.refs, run.text, inline, !boundary && len(runs) == 1)
+	for i := len(blocks) - 1; i >= 0; i-- {
+		liftLatexMathBlock(blocks[i])
+	}
+	if len(blocks) > 0 && (root.DataAtom == atom.Td || root.DataAtom == atom.Th) {
+		wrapLatexMathCellText(root)
 	}
 }
 
@@ -107,13 +120,110 @@ func isLatexMathInlineDOM(n *html.Node) bool {
 	return false
 }
 
-func replaceLatexMathDOMRun(root *html.Node, refs []latexMathDOMText, text string, inline, display bool) {
+func latexMathDisplay(n *html.Node, fallback bool) bool {
+	for ; n != nil; n = n.Parent {
+		switch domAttr(n, "data-math-display") {
+		case "true":
+			return true
+		case "false":
+			return false
+		}
+		if !isLatexMathInlineDOM(n) && n.Type != html.TextNode {
+			break
+		}
+	}
+	return fallback
+}
+
+func latexMathInlineDOM(tex string) *html.Node {
+	math := &html.Node{Type: html.ElementNode, DataAtom: atom.Span, Data: "span", Attr: []*html.Attribute{
+		{Key: "data-type", Val: "inline-math"}, {Key: "data-content", Val: tex},
+	}}
+	// 保留公式文本，避免外层段落及单元格富文本转换将嵌套行内包装误判为空内容。
+	math.AppendChild(&html.Node{Type: html.TextNode, Data: tex})
+	return math
+}
+
+func latexMathBlockDOM(tex string) *html.Node {
+	math := &html.Node{Type: html.ElementNode, DataAtom: atom.Div, Data: "div", Attr: []*html.Attribute{{Key: "class", Val: "language-math"}}}
+	math.AppendChild(&html.Node{Type: html.TextNode, Data: strings.TrimSpace(tex)})
+	return math
+}
+
+// 逐层拆分公式两侧的样式和段落，保持原有顺序，不能把块级公式嵌套在行级节点中。
+func liftLatexMathBlock(math *html.Node) {
+	for parent := math.Parent; parent != nil && parent.Parent != nil; parent = math.Parent {
+		span := isLatexMathInlineDOM(parent)
+		if !span && parent.DataAtom != atom.P && parent.DataAtom != atom.Div && parent.DataAtom != atom.Section {
+			break
+		}
+		for _, n := range []*html.Node{math.PrevSibling, math.NextSibling} {
+			if n == nil {
+				continue
+			}
+			if n.Type == html.TextNode {
+				if n == math.PrevSibling {
+					n.Data = strings.TrimRight(n.Data, " \t\r\n")
+				} else {
+					n.Data = strings.TrimLeft(n.Data, " \t\r\n")
+				}
+			}
+			if n.DataAtom == atom.Br || n.Type == html.TextNode && n.Data == "" {
+				n.Unlink()
+			}
+		}
+		if math.NextSibling != nil {
+			tail := &html.Node{Type: parent.Type, Data: parent.Data, DataAtom: parent.DataAtom}
+			for _, attr := range parent.Attr {
+				if attr.Key != "id" {
+					cloned := *attr
+					tail.Attr = append(tail.Attr, &cloned)
+				}
+			}
+			for math.NextSibling != nil {
+				child := math.NextSibling
+				child.Unlink()
+				tail.AppendChild(child)
+			}
+			parent.InsertAfter(tail)
+		}
+		parent.InsertAfter(math)
+		if parent.FirstChild == nil {
+			parent.Unlink()
+		}
+		if !span {
+			return
+		}
+	}
+}
+
+// 单元格直接以文本开头时不会启用富文本解析，给块级公式两侧的行级内容补齐段落。
+func wrapLatexMathCellText(parent *html.Node) {
+	var p *html.Node
+	for n := parent.FirstChild; n != nil; {
+		next := n.NextSibling
+		if n.Type == html.TextNode || isLatexMathInlineDOM(n) || n.DataAtom == atom.Code || n.DataAtom == atom.A || n.DataAtom == atom.Br {
+			if p == nil {
+				p = &html.Node{Type: html.ElementNode, Data: "p", DataAtom: atom.P}
+				n.InsertBefore(p)
+			}
+			n.Unlink()
+			p.AppendChild(n)
+		} else {
+			p = nil
+		}
+		n = next
+	}
+}
+
+func replaceLatexMathDOMRun(refs []latexMathDOMText, text string, inline, display bool) (blocks []*html.Node) {
 	type match struct {
-		start, end int
-		content    string
-		block      bool
+		start, end, first int
+		content           string
+		block             bool
 	}
 	var matches []match
+	first := 0
 	tokens := []byte(text)
 	for i := 0; i+1 < len(tokens); i++ {
 		if tokens[i] == '$' {
@@ -141,46 +251,36 @@ func replaceLatexMathDOMRun(root *html.Node, refs []latexMathDOMText, text strin
 			continue
 		}
 		block := tokens[i+1] == '['
-		if block && !display {
-			continue
-		}
-		if !block && (!inline || tokens[i+1] != '(') {
+		if !block && tokens[i+1] != '(' {
 			continue
 		}
 		content, consumed := parse.MatchLatexMath(tokens[i:], block)
 		if consumed == 0 {
 			continue
 		}
-		// Display formulas must occupy the whole text run in their block container.
-		if block && (strings.TrimSpace(text[:i]) != "" || strings.TrimSpace(text[i+consumed:]) != "") {
+		for refs[first].end <= i {
+			first++
+		}
+		block = latexMathDisplay(refs[first].node, block)
+		if block && !display || !block && !inline {
 			continue
 		}
-		matches = append(matches, match{i, i + consumed, string(content), block})
+		matches = append(matches, match{i, i + consumed, first, string(content), block})
 		i += consumed - 1
 	}
 	for i := len(matches) - 1; i >= 0; i-- {
 		m := matches[i]
-		math := &html.Node{Type: html.ElementNode, DataAtom: atom.Span, Data: "span", Attr: []*html.Attribute{
-			{Key: "data-type", Val: "inline-math"}, {Key: "data-content", Val: m.content},
-		}}
+		var math *html.Node
 		if m.block {
-			math.DataAtom, math.Data = atom.Div, "div"
-			math.Attr = []*html.Attribute{{Key: "class", Val: "language-math"}}
-			math.AppendChild(&html.Node{Type: html.TextNode, Data: strings.TrimSpace(m.content)})
-			// The formula occupies this entire block. Lift it out of inline wrappers so
-			// HTML-to-AST conversion cannot produce a block nested inside bold/italic text.
-			for root.FirstChild != nil {
-				root.RemoveChild(root.FirstChild)
-			}
-			root.AppendChild(math)
-			return
+			math = latexMathBlockDOM(m.content)
+			blocks = append(blocks, math)
+		} else {
+			math = latexMathInlineDOM(m.content)
 		}
-		// 保留公式文本，避免外层段落及单元格富文本转换将嵌套行内包装误判为空内容。
-		math.AppendChild(&html.Node{Type: html.TextNode, Data: m.content})
 		inserted := false
-		for _, ref := range refs {
-			if ref.end <= m.start || ref.start >= m.end {
-				continue
+		for _, ref := range refs[m.first:] {
+			if ref.start >= m.end {
+				break
 			}
 			n := ref.node
 			if n.DataAtom == atom.Br {
@@ -205,4 +305,6 @@ func replaceLatexMathDOMRun(root *html.Node, refs []latexMathDOMText, text strin
 			}
 		}
 	}
+	slices.Reverse(blocks)
+	return
 }

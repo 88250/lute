@@ -23,7 +23,8 @@ import (
 )
 
 // parseInline 解析并生成块节点 block 的行级子节点。
-func (t *Tree) parseInline(block *ast.Node, ctx *InlineContext) {
+func (t *Tree) parseInline(block *ast.Node, ctx *InlineContext) (displays []*ast.Node) {
+	var protectedHTML int
 	for ctx.pos < ctx.tokensLen {
 		if t.Context.ParseOption.FullWidthStrikethrough &&
 			bytes.HasPrefix(ctx.tokens[ctx.pos:], fullWidthTilde) {
@@ -34,8 +35,21 @@ func (t *Tree) parseInline(block *ast.Node, ctx *InlineContext) {
 		var n *ast.Node
 		switch token {
 		case lex.ItemBackslash:
-			if t.Context.ParseOption.LatexMath && t.Context.ParseOption.InlineMath {
-				if content, consumed := MatchLatexMath(ctx.tokens[ctx.pos:], false); consumed > 0 {
+			if t.Context.ParseOption.LatexMath && protectedHTML == 0 {
+				// Inline 入口、标题、表格单元格和链接内部不能插入块级节点。
+				if t.lexer != nil && block.Type == ast.NodeParagraph && ctx.brackets == nil {
+					if content, consumed := MatchLatexMath(ctx.tokens[ctx.pos:], true); consumed > 0 {
+						n = &ast.Node{Type: ast.NodeMathBlock}
+						n.AppendChild(&ast.Node{Type: ast.NodeMathBlockOpenMarker})
+						n.AppendChild(&ast.Node{Type: ast.NodeMathBlockContent, Tokens: bytes.TrimSpace(content)})
+						n.AppendChild(&ast.Node{Type: ast.NodeMathBlockCloseMarker})
+						displays = append(displays, n)
+						block.AppendChild(n)
+						ctx.pos += consumed
+						continue
+					}
+				}
+				if content, consumed := MatchLatexMath(ctx.tokens[ctx.pos:], false); consumed > 0 && t.Context.ParseOption.InlineMath {
 					n = &ast.Node{Type: ast.NodeInlineMath}
 					n.AppendChild(&ast.Node{Type: ast.NodeInlineMathOpenMarker})
 					n.AppendChild(&ast.Node{Type: ast.NodeInlineMathContent, Tokens: content})
@@ -63,9 +77,17 @@ func (t *Tree) parseInline(block *ast.Node, ctx *InlineContext) {
 				if n = t.parseAutoEmailLink(ctx); nil == n {
 					if n = t.parseFileAnnotationRef(ctx); nil == n {
 						n = t.parseInlineHTML(ctx)
-						if t.Context.ParseOption.ProtyleWYSIWYG && nil != n && ast.NodeInlineHTML == n.Type {
+						if n != nil && n.Type == ast.NodeInlineHTML && (t.Context.ParseOption.ProtyleWYSIWYG || t.Context.ParseOption.LatexMath) {
+							dom, closing := inlineStyleTag(n)
+							if t.Context.ParseOption.LatexMath && dom != nil && (dom.DataAtom == atom.Code || dom.DataAtom == atom.Kbd || dom.DataAtom == atom.A) {
+								if closing {
+									protectedHTML = max(0, protectedHTML-1)
+								} else {
+									protectedHTML++
+								}
+							}
 							// span 保留到配对样式转换结束，其他内联 HTML 使用文本。
-							if dom, _ := inlineStyleTag(n); t.Context.ParseOption.inlineCodeHTML || dom == nil || dom.DataAtom != atom.Span {
+							if t.Context.ParseOption.ProtyleWYSIWYG && (t.Context.ParseOption.inlineCodeHTML || dom == nil || dom.DataAtom != atom.Span) {
 								n.Type = ast.NodeText
 							}
 						}
@@ -113,6 +135,7 @@ func (t *Tree) parseInline(block *ast.Node, ctx *InlineContext) {
 		}
 	}
 	block.Tokens = nil
+	return
 }
 
 func (t *Tree) parseEntity(ctx *InlineContext) (ret *ast.Node) {
