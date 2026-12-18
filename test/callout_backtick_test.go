@@ -30,3 +30,33 @@ func TestCalloutBacktickInput(t *testing.T) {
 		})
 	}
 }
+
+func TestTitleOnlyCallout(t *testing.T) {
+	l := lute.New()
+	l.SetCallout(true)
+	l.SetKramdownIAL(true)
+	l.SetProtyleWYSIWYG(true)
+	l.SetTextMark(true)
+	for _, md := range []string{"> [!TIP] Title", "> [!tip] Title-only callout", "> [!NOTE]", "> [!custom] **Bold**"} {
+		dom := l.Md2BlockDOM(md, false)
+		if strings.HasPrefix(md, "> [!tip]") && !strings.Contains(dom, "💡") {
+			t.Fatalf("missing tip icon: %s", dom)
+		}
+		for _, got := range []string{dom, l.SpinBlockDOM(dom), l.Md2BlockDOM(l.BlockDOM2StdMd(dom), false)} {
+			if !strings.Contains(got, `data-type="NodeCallout"`) || !strings.Contains(got, `<div class="callout-content"></div>`) {
+				t.Fatalf("%q: %s, markdown: %s", md, got, l.BlockDOM2StdMd(dom))
+			}
+		}
+	}
+	for _, md := range []string{"> [!link](https://example.com)", "> [![alt](img.png)](url)", "> [!]"} {
+		if dom := l.Md2BlockDOM(md, false); !strings.Contains(dom, `data-type="NodeBlockquote"`) {
+			t.Fatalf("%q: %s", md, dom)
+		}
+	}
+	const id = "20261218090000-abc1234"
+	dom := l.Md2BlockDOM("> [!TIP] Title", false)
+	dom = strings.Replace(dom, `<div class="callout-content">`, `<div class="callout-content"><div data-node-id="`+id+`" data-type="NodeParagraph" class="p" custom-test="preserve"><div contenteditable="true"></div></div>`, 1)
+	if got := l.SpinBlockDOM(dom); !strings.Contains(got, id) || !strings.Contains(got, `custom-test="preserve"`) {
+		t.Fatalf("lost empty paragraph: %s, md %q", got, l.BlockDOM2Md(dom))
+	}
+}

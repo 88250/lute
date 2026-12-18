@@ -65,18 +65,25 @@ func CalloutContinue(callout *ast.Node, context *Context) int {
 }
 
 func (context *Context) calloutFinalize(callout *ast.Node) {
-	if nil == callout.FirstChild.Next && !bytes.Contains(callout.FirstChild.Tokens, []byte("\n")) {
-		// 只有一个子块的话转换为引述
+	p := callout.FirstChild
+	lines := bytes.Split(p.Tokens, []byte("\n"))
+	content := bytes.TrimSpace(lines[0])
+	end := bytes.IndexByte(content, ']')
+	// 带属性的空段落仍是正文，保留其 ID 和属性。
+	titleOnly := 1 == len(lines) && nil == p.Next && 0 == len(p.KramdownIAL)
+	if 3 > end || !bytes.HasPrefix(content, []byte("[!")) ||
+		titleOnly && (bytes.ContainsRune(content[2:end], '[') || end+1 < len(content) && '(' == content[end+1]) {
+		// 引述中的链接和图片不能作为单行提示块。
 		callout.Type = ast.NodeBlockquote
 		callout.PrependChild(&ast.Node{Type: ast.NodeBlockquoteMarker})
 		return
 	}
 
-	p := callout.FirstChild
-	lines := bytes.Split(p.Tokens, []byte("\n"))
-	content := bytes.TrimSpace(lines[0])
-	typ := string(bytes.TrimSpace(content[2:bytes.IndexByte(content, ']')]))
-	title := string(bytes.TrimSpace(content[bytes.IndexByte(content, ']')+1:]))
+	typ := string(bytes.TrimSpace(content[2:end]))
+	if upper := strings.ToUpper(typ); titleOnly && ast.IsBuiltInCalloutType(upper) {
+		typ = upper
+	}
+	title := string(bytes.TrimSpace(content[end+1:]))
 	callout.CalloutType = typ
 	callout.CalloutTitleExplicit = "" != title
 	if icon, remains, ok := context.parseCalloutImageIcon(title); ok {
@@ -106,8 +113,14 @@ func (context *Context) calloutFinalize(callout *ast.Node) {
 	}
 
 	callout.CalloutTitle = title
+	if titleOnly {
+		// 单行提示块的首行只包含标题，不生成正文段落。
+		p.Unlink()
+		return
+	}
 	p.Tokens = bytes.Join(lines[1:], []byte("\n"))
-	if 1 > len(p.Tokens) {
+	// 行级解析会清理 Tokens 为 nil 的段落，已有属性时保留空切片。
+	if 0 == len(p.Tokens) && 0 == len(p.KramdownIAL) {
 		p.Tokens = nil
 	}
 }
