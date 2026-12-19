@@ -130,6 +130,9 @@ type Node struct {
 	TextMarkATitle               string `json:",omitempty"` // 文本标记超链接 data-title 属性
 	TextMarkInlineMathContent    string `json:",omitempty"` // 文本标记内联数学公式内容 data-content 属性
 	TextMarkInlineMemoContent    string `json:",omitempty"` // 文本标记内联备注内容 data-inline-memo-content 属性
+	TextMarkPreBlockRefBox       string `json:",omitempty"` // 预引用的目标笔记本
+	TextMarkPreBlockRefKind      string `json:",omitempty"` // 为空时按文档标题定位
+	TextMarkPreBlockRefTarget    string `json:",omitempty"` // 目标标题或日记日期
 	TextMarkBlockRefID           string `json:",omitempty"` // 文本标记块引用 ID data-id 属性
 	TextMarkBlockRefSubtype      string `json:",omitempty"` // 文本标记块引用子类型（静态/动态锚文本） data-subtype 属性
 	TextMarkFileAnnotationRefID  string `json:",omitempty"` // 文本标记文件注解引用 ID data-id 属性
@@ -475,6 +478,9 @@ func (n *Node) IsSameTextMarkType(node *Node) bool {
 		}
 
 		switch a[i] {
+		case "pre-block-ref":
+			// 每次插入对应独立来源，相邻的相同预引用也不能合并。
+			return false
 		case "block-ref":
 			if n.TextMarkBlockRefID != node.TextMarkBlockRefID {
 				return false

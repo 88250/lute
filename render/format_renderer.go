@@ -287,7 +287,7 @@ func (r *FormatRenderer) renderTextMark(node *ast.Node, entering bool) ast.WalkS
 			}
 		}
 
-		if r.Options.AutoSpace && !parse.ContainTextMark(node, "block-ref", "code", "inline-math", "kbd", "tag") {
+		if r.Options.AutoSpace && !parse.ContainTextMark(node, "block-ref", "pre-block-ref", "code", "inline-math", "kbd", "tag") {
 			// `优化排版` 支持行级元素加粗、斜体等 https://github.com/siyuan-note/siyuan/issues/6800
 			textContent = string(r.Space([]byte(textContent)))
 		}
@@ -315,6 +315,20 @@ func (r *FormatRenderer) renderTextMark(node *ast.Node, entering bool) ast.WalkS
 	return ast.WalkContinue
 }
 
+// 仅编辑器和内部 Markdown 保留预引用条件。表格中的竖线不得拆开单元格。
+func preBlockRefAttrs(node *ast.Node) (attrs [][]string) {
+	target := html.EscapeHTMLStr(node.TextMarkPreBlockRefTarget)
+	if node.ParentIs(ast.NodeTableCell) {
+		target = strings.ReplaceAll(target, "|", "&#124;")
+	}
+	attrs = [][]string{{"data-notebook", html.EscapeHTMLStr(node.TextMarkPreBlockRefBox)}, {"data-target", target},
+		{"data-subtype", html.EscapeHTMLStr(node.TextMarkBlockRefSubtype)}}
+	if node.TextMarkPreBlockRefKind != "" {
+		attrs = append(attrs, []string{"data-kind", html.EscapeHTMLStr(node.TextMarkPreBlockRefKind)})
+	}
+	return
+}
+
 func (r *FormatRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]string) {
 	attrs = [][]string{{"data-type", node.TextMarkType}}
 	if "" != node.TextMarkFlashcardOcclusionID {
@@ -323,7 +337,9 @@ func (r *FormatRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]string) 
 
 	types := strings.Split(node.TextMarkType, " ")
 	for _, typ := range types {
-		if "block-ref" == typ {
+		if "pre-block-ref" == typ {
+			attrs = append(attrs, preBlockRefAttrs(node)...)
+		} else if "block-ref" == typ {
 			attrs = append(attrs, []string{"data-subtype", node.TextMarkBlockRefSubtype})
 			attrs = append(attrs, []string{"data-id", node.TextMarkBlockRefID})
 		} else if "a" == typ {

@@ -780,6 +780,12 @@ func SetTextMarkNode(node *ast.Node, n *html.Node, options *Options) {
 		case "inline-math":
 			node.TextMarkInlineMathContent = util.GetTextMarkInlineMathData(n)
 			isInlineMath = true
+		case "pre-block-ref":
+			node.TextMarkPreBlockRefBox = util.DomAttrValue(n, "data-notebook")
+			node.TextMarkPreBlockRefKind = util.DomAttrValue(n, "data-kind")
+			node.TextMarkPreBlockRefTarget = util.DomAttrValue(n, "data-target")
+			node.TextMarkBlockRefSubtype = util.DomAttrValue(n, "data-subtype")
+			node.TextMarkTextContent = util.GetTextMarkTextData(n)
 		case "block-ref":
 			node.TextMarkBlockRefID, node.TextMarkBlockRefSubtype = util.GetTextMarkBlockRefData(n)
 			node.TextMarkTextContent = util.GetTextMarkTextData(n)

@@ -2085,7 +2085,9 @@ func (r *ProtyleRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]string)
 
 	types := strings.Split(node.TextMarkType, " ")
 	for _, typ := range types {
-		if "block-ref" == typ {
+		if "pre-block-ref" == typ {
+			attrs = append(attrs, preBlockRefAttrs(node)...)
+		} else if "block-ref" == typ {
 			attrs = append(attrs, []string{"data-subtype", node.TextMarkBlockRefSubtype})
 			attrs = append(attrs, []string{"data-id", node.TextMarkBlockRefID})
 			if "" == strings.TrimSpace(strings.ReplaceAll(node.TextMarkTextContent, editor.Zwsp, "")) {
