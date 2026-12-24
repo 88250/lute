@@ -134,6 +134,38 @@ func (lute *Lute) vditorIRDOM2Md(htmlStr string) (markdown string) {
 	return
 }
 
+// Indented blocks have an editable <pre> but no fence markers in IR DOM.
+func vditorIRMarkerlessCodeBlock(pre *html.Node) *ast.Node {
+	if pre == nil || pre.DataAtom != atom.Pre || pre.FirstChild == nil || pre.FirstChild.DataAtom != atom.Code {
+		return nil
+	}
+	if render := util.DomAttrValue(pre, "data-render"); render == "1" || render == "2" {
+		return nil
+	}
+
+	code := []byte(util.DomText(pre.FirstChild))
+	// Use a fence longer than any run of backticks in the literal code.
+	fenceLen, run := 3, 0
+	for _, token := range code {
+		if token == '`' {
+			run++
+			if run >= fenceLen {
+				fenceLen = run + 1
+			}
+		} else {
+			run = 0
+		}
+	}
+	fence := bytes.Repeat([]byte("`"), fenceLen)
+	block := &ast.Node{Type: ast.NodeCodeBlock, IsFencedCodeBlock: true}
+	block.AppendChild(&ast.Node{Type: ast.NodeCodeBlockFenceOpenMarker, Tokens: fence, CodeBlockFenceLen: fenceLen})
+	block.AppendChild(&ast.Node{Type: ast.NodeCodeBlockFenceInfoMarker})
+	// DOM text is already decoded; the AST cleanup will unescape once more.
+	block.AppendChild(&ast.Node{Type: ast.NodeCodeBlockCode, Tokens: html.EscapeHTML(code)})
+	block.AppendChild(&ast.Node{Type: ast.NodeCodeBlockFenceCloseMarker, Tokens: fence, CodeBlockFenceLen: fenceLen})
+	return block
+}
+
 // genASTByVditorIRDOM 根据指定的 Vditor IR DOM 节点 n 进行深度优先遍历并逐步生成 Markdown 语法树 tree。
 func (lute *Lute) genASTByVditorIRDOM(n *html.Node, tree *parse.Tree) {
 	dataRender := util.DomAttrValue(n, "data-render")
@@ -147,6 +179,12 @@ func (lute *Lute) genASTByVditorIRDOM(n *html.Node, tree *parse.Tree) {
 		if "code-block" == dataType || "html-block" == dataType || "math-block" == dataType || "yaml-front-matter" == dataType {
 			if ("code-block" == dataType || "math-block" == dataType) &&
 				!strings.Contains(util.DomAttrValue(n.FirstChild, "data-type"), "-block-open-marker") {
+				if "code-block" == dataType {
+					if block := vditorIRMarkerlessCodeBlock(n.FirstChild); block != nil {
+						tree.Context.Tip.AppendChild(block)
+						return
+					}
+				}
 				// 处理在结尾 ``` 或者 $$ 后换行的情况
 				// TODO: 插入符现在已经不可能出现在该位置，确认后移除该段代码
 				p := &ast.Node{Type: ast.NodeParagraph}
