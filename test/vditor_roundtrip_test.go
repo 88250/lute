@@ -77,3 +77,20 @@ func TestAdjacentFootnotes(t *testing.T) {
 		}
 	}
 }
+
+func TestVditorLiteralEntities(t *testing.T) {
+	l := lute.New()
+	for _, md := range []string{
+		"<div>a &lt;b&gt; &amp; c</div>\n",
+		"```html\n&lt;b&gt; &#96; &amp;lt;\n```\n",
+		"$$\na &lt; b &amp; c\n$$\n",
+		"<span title=\"&lt;\">b</span>\n",
+		"`&lt;&amp;`\n",
+	} {
+		for mode, got := range markdownRoundTrips(l, md) {
+			if got != md {
+				t.Errorf("%s: %q became %q", mode, md, got)
+			}
+		}
+	}
+}

@@ -143,9 +143,8 @@ func (lute *Lute) vditorDOM2Md(htmlStr string) (markdown string) {
 	ast.Walk(tree.Root, func(n *ast.Node, entering bool) ast.WalkStatus {
 		if entering {
 			switch n.Type {
-			case ast.NodeInlineHTML, ast.NodeCodeSpan, ast.NodeInlineMath, ast.NodeHTMLBlock, ast.NodeCodeBlockCode, ast.NodeMathBlockContent:
-				n.Tokens = html.UnescapeHTML(n.Tokens)
-				if nil != n.Next && ast.NodeCodeSpan == n.Next.Type && n.CodeMarkerLen == n.Next.CodeMarkerLen {
+			case ast.NodeCodeSpan:
+				if 0 < n.CodeMarkerLen && nil != n.Next && ast.NodeCodeSpan == n.Next.Type && n.CodeMarkerLen == n.Next.CodeMarkerLen {
 					// 合并代码节点 https://github.com/Vanessa219/vditor/issues/167
 					n.FirstChild.Next.Tokens = append(n.FirstChild.Next.Tokens, n.Next.FirstChild.Next.Tokens...)
 					n.Next.Unlink()
@@ -1751,7 +1750,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		return
 	case atom.Details:
 		node.Type = ast.NodeHTMLBlock
-		node.Tokens = util.DomHTML(n)
+		node.Tokens = html.UnescapeHTML(util.DomHTML(n))
 		node.Tokens = bytes.SplitAfter(node.Tokens, []byte("</summary>"))[0]
 		tree.Context.Tip.AppendChild(node)
 	case atom.Kbd:
@@ -1769,14 +1768,14 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 			return
 		}
 		node.Type = ast.NodeInlineHTML
-		node.Tokens = util.DomHTML(n)
+		node.Tokens = html.UnescapeHTML(util.DomHTML(n))
 		tree.Context.Tip.AppendChild(node)
 		return
 	case atom.Summary:
 		return
 	default:
 		node.Type = ast.NodeHTMLBlock
-		node.Tokens = util.DomHTML(n)
+		node.Tokens = html.UnescapeHTML(util.DomHTML(n))
 		tree.Context.Tip.AppendChild(node)
 		return
 	}
