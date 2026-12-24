@@ -1006,6 +1006,7 @@ func (r *VditorIRRenderer) renderHTML(node *ast.Node, entering bool) ast.WalkSta
 
 		r.Tag("pre", [][]string{{"class", "vditor-ir__preview"}, {"data-render", "2"}}, false)
 		tokens = bytes.ReplaceAll(tokens, editor.CaretTokens, nil)
+		tokens = closeHTMLTags(tokens)
 		if r.Options.Sanitize {
 			tokens = sanitize(tokens)
 		}

@@ -20,6 +20,7 @@ import (
 	"github.com/88250/lute/ast"
 	"github.com/88250/lute/editor"
 	"github.com/88250/lute/html"
+	"github.com/88250/lute/html/atom"
 	"github.com/88250/lute/lex"
 	"github.com/88250/lute/parse"
 	"github.com/88250/lute/util"
@@ -926,6 +927,24 @@ func (r *BaseRenderer) tagSrcPath(tokens []byte) []byte {
 		tokens = bytes.ReplaceAll(tokens, src, []byte(originSrc))
 	}
 	return tokens
+}
+
+// closeHTMLTags 补全 HTML 片段中未闭合的标签并丢弃多余的结束标签，避免 HTML 块预览影响后续内容。
+// 重新序列化可能会改变转义，所以需要在 sanitize 之前调用。
+func closeHTMLTags(tokens []byte) []byte {
+	context := &html.Node{Type: html.ElementNode, DataAtom: atom.Pre, Data: "pre"}
+	nodes, err := html.ParseFragment(bytes.NewReader(tokens), context)
+	if nil != err {
+		return html.EscapeHTML(tokens)
+	}
+
+	buf := &bytes.Buffer{}
+	for _, node := range nodes {
+		if err = html.Render(buf, node); nil != err {
+			return html.EscapeHTML(tokens)
+		}
+	}
+	return buf.Bytes()
 }
 
 func (r *BaseRenderer) isLastNode(treeRoot, node *ast.Node) bool {
