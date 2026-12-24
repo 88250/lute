@@ -12,6 +12,7 @@ func (lute *Lute) formatVditorTree(tree *parse.Tree) string {
 	options := render.NewOptions()
 	options.AutoSpace = false
 	options.FixTermTypo = false
+	options.SoftBreak2HardBreak = lute.RenderOptions.SoftBreak2HardBreak
 	renderer := render.NewFormatRenderer(tree, options, lute.ParseOptions)
 	formatted := renderer.Render()
 	hasAdjacentEmphasis := false

@@ -42,3 +42,22 @@ func TestTableCodePipeRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestVditorHardBreakOption(t *testing.T) {
+	l := lute.New()
+	for _, convert := range []bool{true, false} {
+		l.SetSoftBreak2HardBreak(convert)
+		for _, marker := range []string{"  ", "\\"} {
+			md := "a" + marker + "\nb\nc\n"
+			want := "a\\\nb\nc\n"
+			if convert {
+				want = "a\nb\nc\n"
+			}
+			for mode, got := range markdownRoundTrips(l, md) {
+				if got != want {
+					t.Errorf("%s: %q became %q, want %q", mode, md, got, want)
+				}
+			}
+		}
+	}
+}
