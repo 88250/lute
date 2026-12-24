@@ -940,11 +940,22 @@ func closeHTMLTags(tokens []byte) []byte {
 
 	buf := &bytes.Buffer{}
 	for _, node := range nodes {
+		replacePlaintext(node)
 		if err = html.Render(buf, node); nil != err {
 			return html.EscapeHTML(tokens)
 		}
 	}
 	return buf.Bytes()
+}
+
+// plaintext 没有结束标签，预览时用 pre 保留纯文本并限制其范围。
+func replacePlaintext(node *html.Node) {
+	if node.DataAtom == atom.Plaintext {
+		node.DataAtom, node.Data = atom.Pre, "pre"
+	}
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		replacePlaintext(child)
+	}
 }
 
 func (r *BaseRenderer) isLastNode(treeRoot, node *ast.Node) bool {
