@@ -315,6 +315,32 @@ func (t *Tree) parseCloseBracket(ctx *InlineContext) *ast.Node {
 		// 尝试解析链接 label
 		var beforelabel = ctx.pos
 		n, _, label := t.Context.parseLinkLabel(ctx.tokens[beforelabel:])
+		// 脚注仅匹配当前方括号，不能用后一个标签替换当前内容。
+		// 已定义的完整引用链接 [text][label] 仍按链接处理。
+		if t.Context.ParseOption.Footnotes && !isImage && !opener.bracketAfter {
+			reflabel := ctx.tokens[opener.index+1 : startPos-1]
+			if idx, footnotesDef := t.FindFootnotesDef(reflabel); nil != footnotesDef && (n <= 2 || nil == t.FindLinkRefDefLink(label)) {
+				t.removeBracket(ctx)
+
+				// 脚注标签按字面匹配，清除标签内的分隔符及全部行级节点。
+				for nil != ctx.delimiters && ctx.delimiters != opener.previousDelimiter {
+					t.removeDelimiter(ctx.delimiters, ctx)
+				}
+				for nil != opener.node.Next {
+					opener.node.Next.Unlink()
+				}
+				opener.node.Unlink() // [
+
+				refId := strconv.Itoa(idx)
+				refsLen := len(footnotesDef.FootnotesRefs)
+				if 0 < refsLen {
+					refId += ":" + strconv.Itoa(refsLen+1)
+				}
+				ref := &ast.Node{Type: ast.NodeFootnotesRef, Tokens: reflabel, FootnotesRefId: refId, FootnotesRefLabel: bytes.ReplaceAll(reflabel, editor.CaretTokens, nil)}
+				footnotesDef.FootnotesRefs = append(footnotesDef.FootnotesRefs, ref)
+				return ref
+			}
+		}
 		if 2 < n { // label 解析出来的话说明满足格式 [text][label]
 			reflabel = label
 			ctx.pos += n
@@ -331,31 +357,6 @@ func (t *Tree) parseCloseBracket(ctx *InlineContext) *ast.Node {
 			ctx.pos = startPos
 		}
 		if nil != reflabel {
-			if t.Context.ParseOption.Footnotes {
-				// 查找脚注
-				if idx, footnotesDef := t.FindFootnotesDef(reflabel); nil != footnotesDef {
-					t.removeBracket(ctx)
-
-					// 脚注标签按字面匹配，清除标签内的分隔符及全部行级节点。
-					for nil != ctx.delimiters && ctx.delimiters != opener.previousDelimiter {
-						t.removeDelimiter(ctx.delimiters, ctx)
-					}
-					for nil != opener.node.Next {
-						opener.node.Next.Unlink()
-					}
-					opener.node.Unlink() // [
-
-					refId := strconv.Itoa(idx)
-					refsLen := len(footnotesDef.FootnotesRefs)
-					if 0 < refsLen {
-						refId += ":" + strconv.Itoa(refsLen+1)
-					}
-					ref := &ast.Node{Type: ast.NodeFootnotesRef, Tokens: reflabel, FootnotesRefId: refId, FootnotesRefLabel: bytes.ReplaceAll(reflabel, editor.CaretTokens, nil)}
-					footnotesDef.FootnotesRefs = append(footnotesDef.FootnotesRefs, ref)
-					return ref
-				}
-			}
-
 			// 查找链接引用定义
 			if link := t.FindLinkRefDefLink(reflabel); nil != link {
 				dest = link.ChildByType(ast.NodeLinkDest).Tokens

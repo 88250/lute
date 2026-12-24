@@ -61,3 +61,19 @@ func TestVditorHardBreakOption(t *testing.T) {
 		}
 	}
 }
+
+func TestAdjacentFootnotes(t *testing.T) {
+	l := lute.New()
+	for _, line := range []string{"A word[^1][^2]", "[text][^1]", "[^1][^1]", "[^1][plain]"} {
+		md := line + "\n\n[^1]: First.\n\n[^2]: Second.\n"
+		for mode, got := range markdownRoundTrips(l, md) {
+			if !strings.HasPrefix(got, line+"\n") {
+				t.Errorf("%s: %q became %q", mode, md, got)
+			}
+		}
+		html := l.MarkdownStr("", md)
+		if strings.Count(html, "<sup ") != strings.Count(line, "[^") {
+			t.Errorf("%s: %s", line, html)
+		}
+	}
+}
