@@ -94,3 +94,14 @@ func TestVditorLiteralEntities(t *testing.T) {
 		}
 	}
 }
+
+func TestVditorShortcutReference(t *testing.T) {
+	l := lute.New()
+	for _, line := range []string{"See [t] for more.", "[name][t]", "[T][t]", "[t][t][t]", "![t][t]"} {
+		md := line + "\n\n[t]: http://a.b/\n"
+		got := l.VditorDOM2Md(l.Md2VditorDOM(md))
+		if got != md {
+			t.Errorf("%q became %q", md, got)
+		}
+	}
+}

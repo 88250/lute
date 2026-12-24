@@ -1701,8 +1701,15 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 
 		if "link-ref" == dataType {
 			node.Type = ast.NodeText
-			content := "[" + n.FirstChild.Data + "][" + util.DomAttrValue(n, "data-link-label") + "]"
-			if nil != n.NextSibling && "2" == util.DomAttrValue(n.NextSibling, "data-render") {
+			text, label := n.FirstChild.Data, util.DomAttrValue(n, "data-link-label")
+			content := "[" + text + "]"
+			image := nil != n.NextSibling && "2" == util.DomAttrValue(n.NextSibling, "data-render")
+			// 相邻的方括号可能被解析为当前链接的标签。
+			next := n.NextSibling
+			if image || text != label || (nil != next && ("link-ref" == util.DomAttrValue(next, "data-type") || strings.HasPrefix(next.Data, "["))) {
+				content += "[" + label + "]"
+			}
+			if image {
 				// 图片引用风格 ![text][label]
 				content = "!" + content
 			}
