@@ -651,6 +651,16 @@ func (lute *Lute) genASTByVditorIRDOM(n *html.Node, tree *parse.Tree) {
 		tree.Context.Tip = node
 		defer tree.Context.ParentTip()
 	case atom.Th, atom.Td:
+		// IR 行内标记会整体转为文本，需在此之前还原代码中的表格转义。
+		for _, code := range util.DomChildrenByType(n, atom.Code) {
+			if "code" == util.DomAttrValue(code.Parent, "data-type") {
+				for c := code.FirstChild; nil != c; c = c.NextSibling {
+					if html.TextNode == c.Type {
+						c.Data = strings.ReplaceAll(c.Data, "|", "\\|")
+					}
+				}
+			}
+		}
 		node.Type = ast.NodeTableCell
 		align := util.DomAttrValue(n, "align")
 		var tableAlign int

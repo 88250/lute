@@ -1565,7 +1565,6 @@ func (r *FormatRenderer) renderCodeSpanContent(node *ast.Node, entering bool) as
 	if entering {
 		tokens := node.Tokens
 		if node.ParentIs(ast.NodeTableCell) {
-			tokens = bytes.ReplaceAll(tokens, []byte("\\|"), []byte("|"))
 			tokens = bytes.ReplaceAll(tokens, []byte("|"), []byte("\\|"))
 			tokens = bytes.ReplaceAll(tokens, []byte("<br/>"), nil)
 		}
