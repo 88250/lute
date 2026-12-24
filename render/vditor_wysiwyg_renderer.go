@@ -806,6 +806,7 @@ func (r *VditorRenderer) renderHTML(node *ast.Node, entering bool) ast.WalkStatu
 
 	r.Tag("pre", [][]string{{"class", "vditor-wysiwyg__preview"}, {"data-render", "2"}}, false)
 	tokens = bytes.ReplaceAll(tokens, editor.CaretTokens, nil)
+	tokens = closeHTMLTags(tokens)
 	if r.Options.Sanitize {
 		tokens = sanitize(tokens)
 	}

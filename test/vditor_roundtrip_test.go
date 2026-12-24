@@ -105,3 +105,43 @@ func TestVditorShortcutReference(t *testing.T) {
 		}
 	}
 }
+
+func TestVditorUnclosedHTMLBlock(t *testing.T) {
+	for _, md := range []string{
+		"<small>\n\na\n\nb\n\n</small>\n\nc\n",
+		"<table>\n\na\n\nb\n",
+		"<select>\n\na\n\nb\n",
+		"<title>\n\na\n\nb\n",
+		"<div class=\"a\n\nb\">\n\nc\n",
+		"> <!-- a\n\nb\n",
+		"> </blockquote>\n>\n> a\n\nb\n",
+		"* <b>\n\n  a\n\n  </li>\n\n  b\n* c\n\nd\n",
+		"<details>\n<summary>a</summary>\n\nb\n\n</details>\n\nc\n",
+	} {
+		for _, sanitize := range []bool{false, true} {
+			l := lute.New()
+			l.SetSanitize(sanitize)
+			for mode, got := range markdownRoundTrips(l, md) {
+				if got != md {
+					t.Errorf("%s (sanitize %v): %q became %q", mode, sanitize, md, got)
+				}
+			}
+		}
+	}
+}
+
+func TestVditorHTMLPreviewSanitizedAfterClosing(t *testing.T) {
+	l := lute.New()
+	l.SetSanitize(true)
+	for _, md := range []string{
+		"<div><svg><iframe><img src=x onerror=alert(1)></iframe></svg></div>",
+		"<div><svg><iframe><img src=x onerror=alert(1)>",
+	} {
+		for mode, dom := range map[string]string{"ir": l.Md2VditorIRDOM(md), "wysiwyg": l.Md2VditorDOM(md)} {
+			_, preview, found := strings.Cut(dom, "__preview")
+			if !found || strings.Contains(preview, "onerror") {
+				t.Errorf("%s: unsafe preview for %q: %s", mode, md, preview)
+			}
+		}
+	}
+}
