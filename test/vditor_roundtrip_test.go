@@ -160,3 +160,17 @@ func TestVditorHTMLPreviewSanitizedAfterClosing(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkBeforeQuoteRoundTrip(t *testing.T) {
+	l := lute.New()
+	for _, md := range []string{
+		"See \"[text](https://example.com/a)\" now\n",
+		"See \"![text](https://example.com/a.png)\" now\n",
+	} {
+		for mode, got := range markdownRoundTrips(l, md) {
+			if got != md {
+				t.Errorf("%s: %q became %q", mode, md, got)
+			}
+		}
+	}
+}

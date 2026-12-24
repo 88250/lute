@@ -18,6 +18,8 @@ import (
 
 var debugTests = []parseTest{
 
+	{"79", "![foo](/bar(baz))\" qux\n", "<p><img src=\"/bar(baz)\" alt=\"foo\" />&quot; qux</p>\n"},
+	{"78", "\"[foo](/bar)\"\n", "<p>&quot;<a href=\"/bar\">foo</a>&quot;</p>\n"},
 	{"77", "*^foo^* ^*bar*^\n", "<p><em><sup>foo</sup></em> <sup><em>bar</em></sup></p>\n"},
 	{"76", ":\n0", "<p>:<br />\n0</p>\n"},
 	{"75", "[foo](bar.com(baz) \"bar.com(baz)\")", "<p><a href=\"bar.com(baz)\" title=\"bar.com(baz)\">foo</a></p>\n"},
