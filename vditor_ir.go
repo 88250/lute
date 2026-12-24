@@ -395,8 +395,8 @@ func (lute *Lute) genASTByVditorIRDOM(n *html.Node, tree *parse.Tree) {
 				node.Tokens = codeTokens
 				tree.Context.Tip.AppendChild(node)
 			case "yaml-front-matter":
-				node.Type = ast.NodeYamlFrontMatter
-				node.AppendChild(&ast.Node{Type: ast.NodeYamlFrontMatterContent, Tokens: codeTokens})
+				node.Type = ast.NodeYamlFrontMatterContent
+				node.Tokens = codeTokens
 				tree.Context.Tip.AppendChild(node)
 			default:
 				node.Type = ast.NodeCodeBlockCode

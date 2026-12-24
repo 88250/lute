@@ -31,3 +31,29 @@ func TestYamlFrontMatter(t *testing.T) {
 		}
 	}
 }
+
+var yamlFrontMatterRoundTripTests = []parseTest{
+
+	{"0", "---\ntitle: a\n---\n\ntext\n", "---\ntitle: a\n---\n\ntext\n"},
+	{"1", "---\ntitle: a\n---\n\n# heading\n", "---\ntitle: a\n---\n\n# heading\n"},
+	{"2", "---\ntitle: a\n---\n\n* item\n", "---\ntitle: a\n---\n\n* item\n"},
+	{"3", "---\ntitle: a\n---\n", "---\ntitle: a\n---\n"},
+	{"4", "---\ntitle: a\n---\ntext\n", "---\ntitle: a\n---\n\ntext\n"},
+}
+
+func TestYamlFrontMatterRoundTrip(t *testing.T) {
+	luteEngine := lute.New()
+
+	for _, test := range yamlFrontMatterRoundTripTests {
+		for mode, markdown := range map[string]string{
+			"format":  luteEngine.FormatStr(test.name, test.from),
+			"ir":      luteEngine.VditorIRDOM2Md(luteEngine.Md2VditorIRDOM(test.from)),
+			"wysiwyg": luteEngine.VditorDOM2Md(luteEngine.Md2VditorDOM(test.from)),
+			"again":   luteEngine.FormatStr(test.name, test.to),
+		} {
+			if test.to != markdown {
+				t.Errorf("test case [%s] in mode [%s] failed\nexpected\n\t%q\ngot\n\t%q\noriginal markdown text\n\t%q", test.name, mode, test.to, markdown, test.from)
+			}
+		}
+	}
+}
