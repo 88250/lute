@@ -839,9 +839,9 @@ func (r *FormatRenderer) renderYamlFrontMatterOpenMarker(node *ast.Node, enterin
 }
 
 func (r *FormatRenderer) renderYamlFrontMatter(node *ast.Node, entering bool) ast.WalkStatus {
-	if entering {
-		r.Newline()
-		if !entering && !r.isLastNode(r.Tree.Root, node) {
+	r.Newline()
+	if !entering && !r.isLastNode(r.Tree.Root, node) {
+		if r.withoutKramdownBlockIAL(node) {
 			r.WriteByte(lex.ItemNewline)
 		}
 	}
