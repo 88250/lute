@@ -111,6 +111,8 @@ func TestVditorUnclosedHTMLBlock(t *testing.T) {
 		"<small>\n\na\n\nb\n\n</small>\n\nc\n",
 		"<table>\n\na\n\nb\n",
 		"<select>\n\na\n\nb\n",
+		"<plaintext>\n\na\n\nb\n",
+		"<div><PLAINTEXT class=\"test\">a\n\nb\n",
 		"<title>\n\na\n\nb\n",
 		"<div class=\"a\n\nb\">\n\nc\n",
 		"> <!-- a\n\nb\n",
