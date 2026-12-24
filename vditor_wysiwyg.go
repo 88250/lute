@@ -889,6 +889,15 @@ func (lute *Lute) isTightList(list *html.Node) string {
 	return "true"
 }
 
+// 链接引用定义和后续段落之间需要空行，否则重解析时定义会被移到段落之后。
+func vditorLinkRefDefs(n *html.Node) string {
+	text := util.DomText(n)
+	if n.NextSibling != nil && util.DomAttrValue(n.NextSibling, "data-type") != "link-ref-defs-block" {
+		text = strings.TrimRight(text, "\n") + "\n\n"
+	}
+	return text
+}
+
 // genASTByVditorDOM 根据指定的 Vditor DOM 节点 n 进行深度优先遍历并逐步生成 Markdown 语法树 tree。
 func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 	dataRender := util.DomAttrValue(n, "data-render")
@@ -904,7 +913,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 				lute.genASTByVditorDOM(c, tree)
 			}
 		} else if "link-ref-defs-block" == dataType {
-			text := util.DomText(n)
+			text := vditorLinkRefDefs(n)
 			node := &ast.Node{Type: ast.NodeText, Tokens: []byte(text)}
 			tree.Context.Tip.AppendChild(node)
 		} else if "footnotes-block" == dataType {

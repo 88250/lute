@@ -197,7 +197,7 @@ func (lute *Lute) genASTByVditorIRDOM(n *html.Node, tree *parse.Tree) {
 				lute.genASTByVditorIRDOM(c, tree)
 			}
 		} else if "link-ref-defs-block" == dataType {
-			text := util.DomText(n)
+			text := vditorLinkRefDefs(n)
 			node := &ast.Node{Type: ast.NodeText, Tokens: []byte(text)}
 			tree.Context.Tip.AppendChild(node)
 		} else if "footnotes-def" == dataType {

@@ -106,6 +106,19 @@ func TestVditorShortcutReference(t *testing.T) {
 	}
 }
 
+func TestVditorLinkRefBeforeParagraph(t *testing.T) {
+	l := lute.New()
+	md := "[link][r]\n\n[r]: https://example.com\n\nend\n"
+	for mode, got := range map[string]string{
+		"ir":      l.VditorIRDOM2Md(l.SpinVditorIRDOM(l.Md2VditorIRDOM(md))),
+		"wysiwyg": l.VditorDOM2Md(l.SpinVditorDOM(l.Md2VditorDOM(md))),
+	} {
+		if got != md {
+			t.Errorf("%s: %q became %q", mode, md, got)
+		}
+	}
+}
+
 func TestVditorUnclosedHTMLBlock(t *testing.T) {
 	for _, md := range []string{
 		"<small>\n\na\n\nb\n\n</small>\n\nc\n",
