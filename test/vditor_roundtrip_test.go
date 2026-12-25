@@ -174,3 +174,137 @@ func TestLinkBeforeQuoteRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkRefContentRoundTrip(t *testing.T) {
+	l := lute.New()
+	defs := "\n\n[r]: https://example.com\n[i]: https://example.com/i.png\n"
+	for _, text := range []string{
+		"[foo **bar** baz][r]",
+		"[*foo* bar][r]",
+		"[`foo`][r]",
+		"[foo\nbar][r]",
+		"[foo\\_bar][r]",
+		"[foo &amp; bar][r]",
+		"[**r**][r]",
+		"[![foo](https://example.com/a.png)][r]",
+		"[**foo**][r] [`bar`][r][baz][r]",
+	} {
+		md := "See " + text + " now" + defs
+		for mode, got := range markdownRoundTrips(l, md) {
+			if got != md {
+				t.Errorf("%s: %q became %q", mode, md, got)
+			}
+		}
+	}
+
+	// 格式化渲染会将图片引用转换为内联图片
+	for _, c := range [][2]string{
+		{"[![foo][i]][r]", "[![foo](https://example.com/i.png)][r]"},
+		{"![foo][i] ![bar](https://example.com/a.png)", "![foo](https://example.com/i.png) ![bar](https://example.com/a.png)"},
+	} {
+		for mode, got := range markdownRoundTrips(l, c[0]+defs) {
+			want := c[0] + defs
+			if "format" == mode {
+				want = c[1] + defs
+			}
+			if got != want {
+				t.Errorf("%s: %q became %q, want %q", mode, c[0]+defs, got, want)
+			}
+		}
+	}
+	if got := l.FormatStr("", "![foo][i]\n\n[i]: /i.png \"bar\"\n"); !strings.HasPrefix(got, "![foo](/i.png \"bar\")\n") {
+		t.Errorf("title of an image reference: %q", got)
+	}
+}
+
+func TestOnlyImageRoundTrip(t *testing.T) {
+	l := lute.New()
+	defs := "\n\n[r]: /r\n"
+	for _, image := range []string{"![build](badge.svg)", "[![build](badge.svg)](/r)", "[![build](badge.svg)][r]", "![build][r]"} {
+		for _, format := range []string{"# %s", "> %s", "**%s**", "*%s*", "~~%s~~", "> ## **%s**", "* [ ] %s"} {
+			md := strings.Replace(format, "%s", image, 1) + defs
+			if got := l.VditorDOM2Md(l.Md2VditorDOM(md)); got != md {
+				t.Errorf("%q became %q", md, got)
+			}
+		}
+	}
+}
+
+func TestAdjacentLinkRefFormat(t *testing.T) {
+	l := lute.New()
+	defs := "\n\n[a *b*]: /a\n[foo]: /foo\n[x]: /x\n"
+	for _, text := range []string{
+		"[a *b*][][x]",
+		"[foo][][x]",
+		"[foo][][x][]",
+		"[foo][][bar](/bar)",
+		"[foo][](bar)",
+		"[foo][]: bar",
+		"[foo][]: bar \"baz\"",
+		"[foo][]: bar\t\"two words\"",
+		"[a *b*][]:\t/b\t'two words'",
+	} {
+		md := text + defs
+		got := l.FormatStr("", md)
+		if l.MarkdownStr("", got) != l.MarkdownStr("", md) {
+			t.Errorf("%q became %q", md, got)
+		}
+		if again := l.FormatStr("", got); again != got {
+			t.Errorf("%q is formatted again to %q", got, again)
+		}
+	}
+	for _, text := range []string{"[foo] bar", "[foo]: bar baz", "See [foo]: bar", "[foo], [x]"} {
+		if got := l.FormatStr("", text+defs); got != text+defs {
+			t.Errorf("%q became %q", text+defs, got)
+		}
+	}
+}
+
+func TestImageAltRoundTrip(t *testing.T) {
+	l := lute.New()
+	defs := "\n\n[r]: /r\n"
+	for alt, want := range map[string]string{
+		"a\\_b":           "a_b",
+		"a &amp; \"b\"":   "a & \"b\"",
+		"`a <b>` c":       "a <b> c",
+		"a **b** *c*":     "a b c",
+		"$a$ b":           "a b",
+		"a\nb":            "a\nb",
+		"a \\] b":         "a \\] b",
+		"\\[r\\] \\\\":    "\\[r\\] \\\\",
+		"[a]":             "\\[a\\]",
+		"\\[r\\]":         "\\[r\\]",
+		"\\*demo\\*":      "\\*demo\\*",
+		"\\_a\\_ \\`b\\`": "\\_a\\_ \\`b\\`",
+		"a * b & c_d < e": "a * b & c_d < e",
+		"a\n\\# b":        "a\n\\# b",
+
+		"a <b>b</b>":       "a <b>b</b>",
+		"&lt;b&gt; &quot;": "<b> \"",
+	} {
+		for _, format := range []string{"![%s](p)", "[![%s](p)][r]", "[![%s](p)](/r)", "![%s][r]"} {
+			md, wantMd := strings.Replace(format, "%s", alt, 1)+defs, strings.Replace(format, "%s", want, 1)+defs
+			if got := l.VditorDOM2Md(l.Md2VditorDOM(md)); got != wantMd {
+				t.Errorf("%q became %q, want %q", md, got, wantMd)
+			}
+			if again := l.VditorDOM2Md(l.Md2VditorDOM(wantMd)); again != wantMd {
+				t.Errorf("%q is saved again as %q", wantMd, again)
+			}
+		}
+	}
+}
+
+func TestImageAltInLinkRef(t *testing.T) {
+	l := lute.New()
+	md := "[![\\[r\\]](p)][r] ![\\*demo\\*](p)\n\n[r]: /r\n"
+	want := l.MarkdownStr("", md)
+	if !strings.Contains(want, "<a href=\"/r\"><img src=\"p\" alt=\"[r]\" /></a> <img src=\"p\" alt=\"*demo*\" />") {
+		t.Fatalf("unexpected HTML %s", want)
+	}
+	for i := 0; i < 3; i++ {
+		md = l.VditorDOM2Md(l.Md2VditorDOM(md))
+		if got := l.MarkdownStr("", md); got != want {
+			t.Errorf("save %d: %q is rendered as %s", i+1, md, got)
+		}
+	}
+}

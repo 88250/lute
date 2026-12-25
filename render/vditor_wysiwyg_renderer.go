@@ -667,10 +667,7 @@ func (r *VditorRenderer) renderImage(node *ast.Node, entering bool) ast.WalkStat
 			destTokens = bytes.ReplaceAll(destTokens, editor.CaretTokens, nil)
 			r.Write(destTokens)
 			r.WriteString("\" alt=\"")
-			if alt := node.ChildByType(ast.NodeLinkText); nil != alt {
-				alt.Tokens = bytes.ReplaceAll(alt.Tokens, editor.CaretTokens, nil)
-				r.Write(alt.Tokens)
-			}
+			r.Write(imageAlt(node))
 			r.WriteByte(lex.ItemDoublequote)
 			if title := link.ChildByType(ast.NodeLinkTitle); nil != title && nil != title.Tokens {
 				r.WriteString(" title=\"")
@@ -693,23 +690,13 @@ func (r *VditorRenderer) renderImage(node *ast.Node, entering bool) ast.WalkStat
 			return ast.WalkSkipChildren
 		}
 
-		if 0 == r.DisableTags {
-			r.WriteString("<img src=\"")
-			destTokens := node.ChildByType(ast.NodeLinkDest).Tokens
-			destTokens = r.LinkPath(destTokens)
-			destTokens = bytes.ReplaceAll(destTokens, editor.CaretTokens, nil)
-			r.Write(destTokens)
-			r.WriteString("\" alt=\"")
-			if alt := node.ChildByType(ast.NodeLinkText); nil != alt && bytes.Contains(alt.Tokens, editor.CaretTokens) {
-				alt.Tokens = bytes.ReplaceAll(alt.Tokens, editor.CaretTokens, nil)
-			}
-		}
-		r.DisableTags++
-		return ast.WalkContinue
-	}
-
-	r.DisableTags--
-	if 0 == r.DisableTags {
+		r.WriteString("<img src=\"")
+		destTokens := node.ChildByType(ast.NodeLinkDest).Tokens
+		destTokens = r.LinkPath(destTokens)
+		destTokens = bytes.ReplaceAll(destTokens, editor.CaretTokens, nil)
+		r.Write(destTokens)
+		r.WriteString("\" alt=\"")
+		r.Write(imageAlt(node))
 		r.WriteByte(lex.ItemDoublequote)
 		if title := node.ChildByType(ast.NodeLinkTitle); nil != title && nil != title.Tokens {
 			r.WriteString(" title=\"")
@@ -728,8 +715,36 @@ func (r *VditorRenderer) renderImage(node *ast.Node, entering bool) ast.WalkStat
 		}
 		r.Writer.Truncate(idx)
 		r.Writer.Write(imgBuf)
+		return ast.WalkSkipChildren
 	}
 	return ast.WalkContinue
+}
+
+// imageAlt 返回图片说明的纯文本，并按 HTML 属性值转义。
+func imageAlt(node *ast.Node) []byte {
+	return html.EscapeHTML(bytes.ReplaceAll(ImageAltText(node), editor.CaretTokens, nil))
+}
+
+// ImageAltText 返回图片说明的纯文本。说明中可能包含转义、HTML 实体和行级代码等节点，它们的标签不能写入 alt 属性。
+func ImageAltText(node *ast.Node) []byte {
+	buf := &bytes.Buffer{}
+	ast.Walk(node, func(n *ast.Node, entering bool) ast.WalkStatus {
+		if !entering {
+			return ast.WalkContinue
+		}
+		switch n.Type {
+		case ast.NodeText, ast.NodeLinkText, ast.NodeBackslashContent, ast.NodeHTMLEntity, ast.NodeCodeSpanContent,
+			ast.NodeInlineMathContent, ast.NodeInlineHTML, ast.NodeEmojiUnicode:
+			buf.Write(n.Tokens)
+			return ast.WalkSkipChildren
+		case ast.NodeEmojiAlias:
+			buf.Write(n.Tokens)
+		case ast.NodeSoftBreak, ast.NodeHardBreak:
+			buf.WriteByte(lex.ItemNewline)
+		}
+		return ast.WalkContinue
+	})
+	return buf.Bytes()
 }
 
 func (r *VditorRenderer) renderLink(node *ast.Node, entering bool) ast.WalkStatus {
@@ -741,21 +756,14 @@ func (r *VditorRenderer) renderLink(node *ast.Node, entering bool) ast.WalkStatu
 				r.WriteString(editor.Zwsp)
 			}
 
-			linkText := node.ChildrenByType(ast.NodeLinkText)
-			var text string
-			if 0 < len(linkText) {
-				text = string(linkText[0].Tokens)
-			}
 			label := string(node.LinkRefLabel)
 			attrs := [][]string{{"data-type", "link-ref"}, {"data-link-label", label}}
 			r.Tag("span", attrs, false)
-			r.WriteString(text)
+		} else {
 			r.Tag("/span", nil, false)
 			r.WriteString(editor.Zwsp)
-			return ast.WalkSkipChildren
-		} else {
-			return ast.WalkContinue
 		}
+		return ast.WalkContinue
 	}
 
 	if entering {
