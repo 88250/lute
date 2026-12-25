@@ -198,7 +198,7 @@ func (context *Context) parseLinkDest(tokens []byte) (ret, remains, destination 
 func (context *Context) parseLinkDest2(tokens []byte) (ret, remains, destination []byte) {
 	remains = tokens
 	length := len(tokens)
-	if 1 > length {
+	if 1 > length || lex.ItemLess == tokens[0] { // 以 < 开头的只能是 parseLinkDest1 解析的 <...> 形式
 		return
 	}
 
@@ -227,18 +227,18 @@ func (context *Context) parseLinkDest2(tokens []byte) (ret, remains, destination
 			openParens++
 		}
 		if lex.ItemCloseParen == token && !lex.IsBackslashEscapePunct(tokens, i) {
-			openParens--
-			if 1 > openParens {
-				i++
-				break
+			if 1 > openParens { // 括号不成对
+				ret = nil
+				return
 			}
+			openParens--
 		}
 
 		i += size
 	}
 
 	remains = tokens[i:]
-	if length > i && !lex.IsWhitespace(tokens[i]) {
+	if 0 < openParens || (length > i && !lex.IsWhitespace(tokens[i])) {
 		ret = nil
 		return
 	}
