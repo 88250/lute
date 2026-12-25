@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/88250/lute"
+	"github.com/88250/lute/parse"
+	"github.com/88250/lute/render"
 )
 
 var linkRefDefParensTests = []parseTest{
@@ -77,6 +79,50 @@ func TestLinkRefDefParensRoundTrip(t *testing.T) {
 					t.Errorf("test case [%s] failed after %d x %s\nexpected\n\t%q\ngot\n\t%q\nmarkdown text\n\t%q", test.name, i, roundTrip.name, test.to, html, markdown)
 				}
 			}
+		}
+	}
+}
+
+func TestMarkdownReferenceOutput(t *testing.T) {
+	l := lute.New()
+	writers := map[string]func(string) string{
+		"format": func(md string) string { return l.FormatStr("", md) },
+		"export": func(md string) string {
+			tree := parse.Parse("", []byte(md), l.ParseOptions)
+			return string(render.NewProtyleExportMdRenderer(tree, l.RenderOptions, l.ParseOptions).Render())
+		},
+	}
+	for _, test := range []struct {
+		name, markdown, want string
+	}{
+		{"open", "![x][r]\n\n[r]: /a\\(b\n", "![x](/a\\(b)\n\n[r]: /a\\(b\n"},
+		{"close", "![x][r]\n\n[r]: /a\\)\n", "![x](/a\\))\n\n[r]: /a\\)\n"},
+		{"angle", "![x][r]\n\n[r]: </a)b(c>\n", "![x](/a\\)b\\(c)\n\n[r]: /a\\)b\\(c\n"},
+		{"balanced", "![x][r]\n\n[r]: /a(b)c\n", "![x](/a(b)c)\n\n[r]: /a(b)c\n"},
+		{"image title", "![x][r]\n\n[r]: </a(b> 'photo'\n", "![x](/a\\(b \"photo\")\n\n[r]: /a\\(b \"photo\"\n"},
+		{"link title", "[r]\n\n[r]: </a(b> \"hi\"\n", "[r]\n\n[r]: /a\\(b \"hi\"\n"},
+		{"unused and empty", "[a]: /a (title)\n[b]: /b \"\"\n[c]: /c\n", "[a]: /a \"title\"\n[b]: /b \"\"\n[c]: /c\n"},
+		{"empty destination", "[r]\n\n[r]: <> \"hi\"\n", "[r]\n\n[r]: <> \"hi\"\n"},
+		{"image title with entities", "![x][r]\n\n[r]: /a\\) \"A &amp; B &amp;lt;\"\n", ""},
+		{"image title with escapes", "![x][r]\n\n[r]: </a)b> 'a \"quote\" and \\\\'\n", ""},
+		{"quotes and backslashes", "[r]\n\n[r]: /a 'a \"quote\" and \\\\'\n", ""},
+		{"entities", "[r]\n\n[r]: /a \"A &amp; B &amp;lt;\"\n", ""},
+		{"multiline", "[r]\n\n[r]: /a (one\ntwo)\n", "[r]\n\n[r]: /a \"one\ntwo\"\n"},
+	} {
+		for name, write := range writers {
+			t.Run(name+"/"+test.name, func(t *testing.T) {
+				got := write(test.markdown)
+				if test.want != "" && got != test.want {
+					t.Fatalf("want %q, got %q", test.want, got)
+				}
+				if want, actual := l.MarkdownStr("", test.markdown), l.MarkdownStr("", got); actual != want {
+					t.Fatalf("rendering %q: want %q, got %q", got, want, actual)
+				}
+				// 第二次输出时引用图片已展开为内联图片，地址和标题仍需正确转义。
+				if again := write(got); again != got {
+					t.Fatalf("second pass changed %q to %q", got, again)
+				}
+			})
 		}
 	}
 }

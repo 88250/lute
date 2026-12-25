@@ -1264,13 +1264,7 @@ func (r *FormatRenderer) renderStrikethrough2CloseMarker(node *ast.Node, enterin
 
 func (r *FormatRenderer) renderLinkTitle(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
-		if nil != node.Previous && ast.NodeLinkSpace != node.Previous.Type {
-			// 图片引用 ![text][label] 的标题来自链接引用定义，和链接地址之间没有空格节点
-			r.WriteByte(lex.ItemSpace)
-		}
-		r.WriteByte(lex.ItemDoublequote)
-		r.Write(html.EscapeHTML(node.Tokens))
-		r.WriteByte(lex.ItemDoublequote)
+		r.writeMarkdownLinkTitle(node)
 	}
 	return ast.WalkContinue
 }
@@ -1279,6 +1273,9 @@ func (r *FormatRenderer) renderLinkDest(node *ast.Node, entering bool) ast.WalkS
 	if entering {
 		tokens := node.Tokens
 		tokens = r.LinkPath(tokens)
+		if nil != node.Parent && ast.NodeImage == node.Parent.Type {
+			tokens = escapeLinkRefDest(tokens)
+		}
 		if r.ParseOptions.VditorWYSIWYG || r.ParseOptions.VditorIR {
 			tokens = []byte(r.EncodeLinkSpace(string(tokens)))
 		}
@@ -1390,11 +1387,7 @@ func (r *FormatRenderer) renderLink(node *ast.Node, entering bool) ast.WalkStatu
 			return ast.WalkSkipChildren
 		}
 		if 1 == node.LinkType {
-			dest := node.ChildByType(ast.NodeLinkDest).Tokens
-			if nil != node.Parent && ast.NodeLinkRefDef == node.Parent.Type {
-				dest = escapeLinkRefDest(dest)
-			}
-			r.Write(dest)
+			r.writeLinkRefDestAndTitle(node)
 			return ast.WalkSkipChildren
 		}
 	} else {

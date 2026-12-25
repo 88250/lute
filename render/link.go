@@ -14,6 +14,8 @@ import (
 	"bytes"
 	"strings"
 
+	"github.com/88250/lute/ast"
+	"github.com/88250/lute/html"
 	"github.com/88250/lute/lex"
 	"github.com/88250/lute/util"
 )
@@ -27,7 +29,40 @@ func (r *BaseRenderer) EncodeLinkSpace(dest string) string {
 	return strings.ReplaceAll(dest, " ", "%20")
 }
 
-// escapeLinkRefDest 转义链接引用定义地址中不成对的圆括号，否则重解析时该行不再是定义。已转义的圆括号保持不变。
+// 引用定义的链接节点跳过了子节点遍历，需要一起写出地址和可选标题。
+func (r *BaseRenderer) writeLinkRefDestAndTitle(link *ast.Node) {
+	dest := link.ChildByType(ast.NodeLinkDest).Tokens
+	if 0 == len(dest) {
+		r.WriteString("<>")
+	} else {
+		r.Write(escapeLinkRefDest(dest))
+	}
+	if title := link.ChildByType(ast.NodeLinkTitle); nil != title {
+		r.writeMarkdownLinkTitle(title)
+	}
+}
+
+func (r *BaseRenderer) writeMarkdownLinkTitle(title *ast.Node) {
+	// 引用定义及由它展开的图片没有单独的空格节点。
+	if nil != title.Previous && ast.NodeLinkSpace != title.Previous.Type {
+		r.WriteByte(lex.ItemSpace)
+	}
+	r.WriteByte(lex.ItemDoublequote)
+	tokens := title.Tokens
+	// 编辑器模式保留了原始转义和实体，普通 Markdown 解析则已经将其解码。
+	opts := r.ParseOptions
+	if opts.VditorWYSIWYG || opts.VditorIR || opts.VditorSV || opts.ProtyleWYSIWYG {
+		r.Write(bytes.ReplaceAll(tokens, []byte("\""), []byte("&quot;")))
+	} else {
+		if bytes.IndexByte(tokens, lex.ItemBackslash) >= 0 {
+			tokens = bytes.ReplaceAll(tokens, []byte("\\"), []byte("\\\\"))
+		}
+		r.Write(html.EscapeHTML(tokens))
+	}
+	r.WriteByte(lex.ItemDoublequote)
+}
+
+// escapeLinkRefDest 转义 Markdown 地址中不成对的圆括号，保留已配对和已转义的圆括号。
 func escapeLinkRefDest(dest []byte) []byte {
 	var unmatched []int // 不成对的圆括号位置，按升序排列
 	for i, token := range dest {

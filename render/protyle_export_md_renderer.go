@@ -1341,6 +1341,10 @@ func (r *ProtyleExportMdRenderer) renderStrikethrough2CloseMarker(node *ast.Node
 
 func (r *ProtyleExportMdRenderer) renderLinkTitle(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
+		if nil != node.Parent && ast.NodeImage == node.Parent.Type {
+			r.writeMarkdownLinkTitle(node)
+			return ast.WalkContinue
+		}
 		r.WriteByte(lex.ItemDoublequote)
 		// 这里不进行转义输出，仅转义双引号 https://github.com/siyuan-note/siyuan/issues/15023
 		tokens := node.Tokens
@@ -1355,6 +1359,9 @@ func (r *ProtyleExportMdRenderer) renderLinkDest(node *ast.Node, entering bool) 
 	if entering {
 		tokens := node.Tokens
 		tokens = r.LinkPath(tokens)
+		if nil != node.Parent && ast.NodeImage == node.Parent.Type {
+			tokens = escapeLinkRefDest(tokens)
+		}
 		tokens = []byte(r.EncodeLinkSpace(string(tokens)))
 		r.Write(tokens)
 	}
@@ -1489,11 +1496,7 @@ func (r *ProtyleExportMdRenderer) renderLink(node *ast.Node, entering bool) ast.
 			return ast.WalkSkipChildren
 		}
 		if 1 == node.LinkType {
-			dest := node.ChildByType(ast.NodeLinkDest).Tokens
-			if nil != node.Parent && ast.NodeLinkRefDef == node.Parent.Type {
-				dest = escapeLinkRefDest(dest)
-			}
-			r.Write(dest)
+			r.writeLinkRefDestAndTitle(node)
 			return ast.WalkSkipChildren
 		}
 	} else {
