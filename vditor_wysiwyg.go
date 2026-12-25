@@ -20,6 +20,7 @@ import (
 	"github.com/88250/lute/editor"
 	"github.com/88250/lute/html"
 	"github.com/88250/lute/html/atom"
+	"github.com/88250/lute/lex"
 	"github.com/88250/lute/parse"
 	"github.com/88250/lute/render"
 	"github.com/88250/lute/util"
@@ -695,7 +696,7 @@ func (lute *Lute) searchEmptyNodes(n *html.Node, emptyNodes *[]*html.Node) {
 		}
 
 		text := util.DomText(n)
-		if "" == text {
+		if "" == text && !lute.containsImage(n) {
 			*emptyNodes = append(*emptyNodes, n)
 		}
 	}
@@ -1069,7 +1070,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		tree.Context.Tip = node
 		defer tree.Context.ParentTip()
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
-		if "" == strings.TrimSpace(util.DomText(n)) {
+		if "" == strings.TrimSpace(util.DomText(n)) && !lute.containsImage(n) {
 			return
 		}
 		node.Type = ast.NodeHeading
@@ -1092,7 +1093,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		tree.Context.Tip.AppendChild(node)
 	case atom.Blockquote:
 		content := strings.TrimSpace(util.DomText(n))
-		if "" == content || "&gt;" == content || editor.Caret == content {
+		if ("" == content || "&gt;" == content || editor.Caret == content) && !lute.containsImage(n) {
 			return
 		}
 
@@ -1239,7 +1240,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		if lute.isEmptyText(n) {
 			return
 		}
-		if editor.Caret == text {
+		if editor.Caret == text && !lute.containsImage(n) {
 			node.Tokens = editor.CaretTokens
 			tree.Context.Tip.AppendChild(node)
 			return
@@ -1298,7 +1299,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		if lute.isEmptyText(n) {
 			return
 		}
-		if editor.Caret == text {
+		if editor.Caret == text && !lute.containsImage(n) {
 			node.Tokens = editor.CaretTokens
 			tree.Context.Tip.AppendChild(node)
 			return
@@ -1355,7 +1356,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		if lute.isEmptyText(n) {
 			return
 		}
-		if editor.Caret == text {
+		if editor.Caret == text && !lute.containsImage(n) {
 			node.Tokens = editor.CaretTokens
 			tree.Context.Tip.AppendChild(node)
 			return
@@ -1409,7 +1410,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		if lute.isEmptyText(n) {
 			return
 		}
-		if editor.Caret == text {
+		if editor.Caret == text && !lute.containsImage(n) {
 			node.Tokens = editor.CaretTokens
 			tree.Context.Tip.AppendChild(node)
 			return
@@ -1543,7 +1544,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		} else {
 			if "link-ref" == dataType {
 				node.Type = ast.NodeText
-				content := "![" + util.DomAttrValue(n, "alt") + "][" + util.DomAttrValue(n, "data-link-label") + "]"
+				content := "![" + escapeImageAlt(imgAlt) + "][" + util.DomAttrValue(n, "data-link-label") + "]"
 				node.Tokens = []byte(content)
 				tree.Context.Tip.AppendChild(node)
 				return
@@ -1553,7 +1554,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 			node.AppendChild(&ast.Node{Type: ast.NodeBang})
 			node.AppendChild(&ast.Node{Type: ast.NodeOpenBracket})
 			if "" != imgAlt {
-				node.AppendChild(&ast.Node{Type: ast.NodeLinkText, Tokens: []byte(imgAlt)})
+				node.AppendChild(&ast.Node{Type: ast.NodeLinkText, Tokens: []byte(escapeImageAlt(imgAlt))})
 			}
 			node.AppendChild(&ast.Node{Type: ast.NodeCloseBracket})
 			node.AppendChild(&ast.Node{Type: ast.NodeOpenParen})
@@ -1667,7 +1668,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		if lute.isEmptyText(n) {
 			return
 		}
-		if editor.Caret == text {
+		if editor.Caret == text && !lute.containsImage(n) {
 			node.Tokens = editor.CaretTokens
 			tree.Context.Tip.AppendChild(node)
 			return
@@ -1717,7 +1718,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		if lute.isEmptyText(n) {
 			return
 		}
-		if editor.Caret == text {
+		if editor.Caret == text && !lute.containsImage(n) {
 			node.Tokens = editor.CaretTokens
 			tree.Context.Tip.AppendChild(node)
 			return
@@ -2087,8 +2088,49 @@ func (lute *Lute) isCaret(n *html.Node) (isCaret, isEmptyText bool) {
 	return
 }
 
+// containsImage 判断 n 的后代节点中是否有图片。图片没有文本，但也是有效内容。
+func (lute *Lute) containsImage(n *html.Node) bool {
+	for c := n.FirstChild; nil != c; c = c.NextSibling {
+		if atom.Img == c.DataAtom || lute.containsImage(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// escapeImageAlt 转义图片说明中的反斜杠和不成对的方括号，避免保存后图片失效。
+func escapeImageAlt(alt string) string {
+	buf := &bytes.Buffer{}
+	for i := 0; i < len(alt); i++ {
+		if lex.ItemBackslash == alt[i] && (i+1 == len(alt) || lex.IsASCIIPunct(alt[i+1])) {
+			buf.WriteByte(lex.ItemBackslash)
+		}
+		buf.WriteByte(alt[i])
+	}
+	alt = buf.String()
+
+	depth := 0
+	for _, c := range alt {
+		if '[' == c {
+			depth++
+		} else if ']' == c {
+			depth--
+		}
+		if 0 > depth {
+			break
+		}
+	}
+	if 0 != depth {
+		alt = strings.NewReplacer("[", "\\[", "]", "\\]").Replace(alt)
+	}
+	return alt
+}
+
 func (lute *Lute) isEmptyText(n *html.Node) bool {
 	if nil != n.FirstChild && "block-ref" == util.DomAttrValue(n.FirstChild, "data-type") {
+		return false
+	}
+	if lute.containsImage(n) {
 		return false
 	}
 

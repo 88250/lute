@@ -1381,6 +1381,9 @@ func (r *FormatRenderer) renderLink(node *ast.Node, entering bool) ast.WalkStatu
 			text := r.linkRefText(node)
 			if bytes.Equal(text, node.LinkRefLabel) {
 				r.WriteString("[" + util.BytesToStr(text) + "]")
+				if needLinkRefBrackets(node) {
+					r.WriteString("[]")
+				}
 			} else {
 				r.WriteString("[" + util.BytesToStr(text) + "][" + util.BytesToStr(node.LinkRefLabel) + "]")
 			}
@@ -1395,6 +1398,37 @@ func (r *FormatRenderer) renderLink(node *ast.Node, entering bool) ast.WalkStatu
 		r.LinkTextAutoSpaceNext(node)
 	}
 	return ast.WalkContinue
+}
+
+// needLinkRefBrackets 判断链接引用 [text] 后是否需要保留 []，否则后面的内容会被解析为该链接的标签、地址或者链接引用定义。
+func needLinkRefBrackets(node *ast.Node) bool {
+	next := node.Next
+	for nil != next && ast.NodeText == next.Type && 1 > len(next.Tokens) {
+		next = next.Next
+	}
+	if nil == next {
+		return false
+	}
+	switch next.Type {
+	case ast.NodeLink:
+		return 1 != next.LinkType
+	case ast.NodeFootnotesRef:
+		return true
+	case ast.NodeText:
+		switch next.Tokens[0] {
+		case lex.ItemOpenBracket, lex.ItemOpenParen:
+			return true
+		case lex.ItemColon:
+			if nil != node.Previous {
+				return false
+			}
+			// 地址后还有其他文本的不是链接引用定义
+			_, rest, _ := bytes.Cut(bytes.TrimLeft(next.Tokens[1:], " \t"), []byte(" "))
+			rest = bytes.TrimLeft(rest, " \t")
+			return 1 > len(rest) || bytes.IndexByte([]byte("\"'("), rest[0]) >= 0
+		}
+	}
+	return false
 }
 
 // linkRefText 返回链接引用 [text][label] 中的 text，其中可能包含强调、行级代码、图片和软换行等多个行级节点。

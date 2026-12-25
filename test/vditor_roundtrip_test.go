@@ -216,3 +216,68 @@ func TestLinkRefContentRoundTrip(t *testing.T) {
 		t.Errorf("title of an image reference: %q", got)
 	}
 }
+
+func TestOnlyImageRoundTrip(t *testing.T) {
+	l := lute.New()
+	defs := "\n\n[r]: /r\n"
+	for _, image := range []string{"![build](badge.svg)", "[![build](badge.svg)](/r)", "[![build](badge.svg)][r]", "![build][r]"} {
+		for _, format := range []string{"# %s", "> %s", "**%s**", "*%s*", "~~%s~~", "> ## **%s**", "* [ ] %s"} {
+			md := strings.Replace(format, "%s", image, 1) + defs
+			if got := l.VditorDOM2Md(l.Md2VditorDOM(md)); got != md {
+				t.Errorf("%q became %q", md, got)
+			}
+		}
+	}
+}
+
+func TestAdjacentLinkRefFormat(t *testing.T) {
+	l := lute.New()
+	defs := "\n\n[a *b*]: /a\n[foo]: /foo\n[x]: /x\n"
+	for _, text := range []string{
+		"[a *b*][][x]",
+		"[foo][][x]",
+		"[foo][][x][]",
+		"[foo][][bar](/bar)",
+		"[foo][](bar)",
+		"[foo][]: bar",
+		"[foo][]: bar \"baz\"",
+	} {
+		md := text + defs
+		got := l.FormatStr("", md)
+		if l.MarkdownStr("", got) != l.MarkdownStr("", md) {
+			t.Errorf("%q became %q", md, got)
+		}
+		if again := l.FormatStr("", got); again != got {
+			t.Errorf("%q is formatted again to %q", got, again)
+		}
+	}
+	for _, text := range []string{"[foo] bar", "[foo]: bar baz", "See [foo]: bar", "[foo], [x]"} {
+		if got := l.FormatStr("", text+defs); got != text+defs {
+			t.Errorf("%q became %q", text+defs, got)
+		}
+	}
+}
+
+func TestImageAltRoundTrip(t *testing.T) {
+	l := lute.New()
+	defs := "\n\n[r]: /r\n"
+	for alt, want := range map[string]string{
+		"a\\_b":            "a_b",
+		"a &amp; \"b\"":    "a & \"b\"",
+		"`a <b>` c":        "a <b> c",
+		"a **b** *c*":      "a b c",
+		"$a$ b":            "a b",
+		"a\nb":             "a\nb",
+		"a \\] b":          "a \\] b",
+		"[a] \\\\":         "[a] \\\\",
+		"a <b>b</b>":       "a <b>b</b>",
+		"&lt;b&gt; &quot;": "<b> \"",
+	} {
+		for _, format := range []string{"![%s](p)", "[![%s](p)][r]", "[![%s](p)](/r)", "![%s][r]"} {
+			md, wantMd := strings.Replace(format, "%s", alt, 1)+defs, strings.Replace(format, "%s", want, 1)+defs
+			if got := l.VditorDOM2Md(l.Md2VditorDOM(md)); got != wantMd {
+				t.Errorf("%q became %q, want %q", md, got, wantMd)
+			}
+		}
+	}
+}

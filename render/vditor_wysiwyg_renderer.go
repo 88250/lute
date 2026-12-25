@@ -667,10 +667,7 @@ func (r *VditorRenderer) renderImage(node *ast.Node, entering bool) ast.WalkStat
 			destTokens = bytes.ReplaceAll(destTokens, editor.CaretTokens, nil)
 			r.Write(destTokens)
 			r.WriteString("\" alt=\"")
-			if alt := node.ChildByType(ast.NodeLinkText); nil != alt {
-				alt.Tokens = bytes.ReplaceAll(alt.Tokens, editor.CaretTokens, nil)
-				r.Write(alt.Tokens)
-			}
+			r.Write(imageAlt(node))
 			r.WriteByte(lex.ItemDoublequote)
 			if title := link.ChildByType(ast.NodeLinkTitle); nil != title && nil != title.Tokens {
 				r.WriteString(" title=\"")
@@ -693,28 +690,13 @@ func (r *VditorRenderer) renderImage(node *ast.Node, entering bool) ast.WalkStat
 			return ast.WalkSkipChildren
 		}
 
-		if 0 == r.DisableTags {
-			r.WriteString("<img src=\"")
-			destTokens := node.ChildByType(ast.NodeLinkDest).Tokens
-			destTokens = r.LinkPath(destTokens)
-			destTokens = bytes.ReplaceAll(destTokens, editor.CaretTokens, nil)
-			r.Write(destTokens)
-			r.WriteString("\" alt=\"")
-			if alt := node.ChildByType(ast.NodeLinkText); nil != alt && bytes.Contains(alt.Tokens, editor.CaretTokens) {
-				alt.Tokens = bytes.ReplaceAll(alt.Tokens, editor.CaretTokens, nil)
-			}
-		}
-		r.DisableTags++
-		return ast.WalkContinue
-	}
-
-	if 3 == node.LinkType {
-		// 图片引用在进入节点时已经完整渲染，没有增加 DisableTags
-		return ast.WalkContinue
-	}
-
-	r.DisableTags--
-	if 0 == r.DisableTags {
+		r.WriteString("<img src=\"")
+		destTokens := node.ChildByType(ast.NodeLinkDest).Tokens
+		destTokens = r.LinkPath(destTokens)
+		destTokens = bytes.ReplaceAll(destTokens, editor.CaretTokens, nil)
+		r.Write(destTokens)
+		r.WriteString("\" alt=\"")
+		r.Write(imageAlt(node))
 		r.WriteByte(lex.ItemDoublequote)
 		if title := node.ChildByType(ast.NodeLinkTitle); nil != title && nil != title.Tokens {
 			r.WriteString(" title=\"")
@@ -733,8 +715,32 @@ func (r *VditorRenderer) renderImage(node *ast.Node, entering bool) ast.WalkStat
 		}
 		r.Writer.Truncate(idx)
 		r.Writer.Write(imgBuf)
+		return ast.WalkSkipChildren
 	}
 	return ast.WalkContinue
+}
+
+// imageAlt 返回图片说明的纯文本，并按 HTML 属性值转义。
+// 说明中可能包含转义、HTML 实体和行级代码等节点，它们的标签不能写入 alt 属性。
+func imageAlt(node *ast.Node) []byte {
+	buf := &bytes.Buffer{}
+	ast.Walk(node, func(n *ast.Node, entering bool) ast.WalkStatus {
+		if !entering {
+			return ast.WalkContinue
+		}
+		switch n.Type {
+		case ast.NodeText, ast.NodeLinkText, ast.NodeBackslashContent, ast.NodeHTMLEntity, ast.NodeCodeSpanContent,
+			ast.NodeInlineMathContent, ast.NodeInlineHTML, ast.NodeEmojiUnicode:
+			buf.Write(n.Tokens)
+			return ast.WalkSkipChildren
+		case ast.NodeEmojiAlias:
+			buf.Write(n.Tokens)
+		case ast.NodeSoftBreak, ast.NodeHardBreak:
+			buf.WriteByte(lex.ItemNewline)
+		}
+		return ast.WalkContinue
+	})
+	return html.EscapeHTML(bytes.ReplaceAll(buf.Bytes(), editor.CaretTokens, nil))
 }
 
 func (r *VditorRenderer) renderLink(node *ast.Node, entering bool) ast.WalkStatus {
