@@ -1544,7 +1544,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 		} else {
 			if "link-ref" == dataType {
 				node.Type = ast.NodeText
-				content := "![" + escapeImageAlt(imgAlt) + "][" + util.DomAttrValue(n, "data-link-label") + "]"
+				content := "![" + lute.escapeImageAlt(imgAlt) + "][" + util.DomAttrValue(n, "data-link-label") + "]"
 				node.Tokens = []byte(content)
 				tree.Context.Tip.AppendChild(node)
 				return
@@ -1554,7 +1554,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 			node.AppendChild(&ast.Node{Type: ast.NodeBang})
 			node.AppendChild(&ast.Node{Type: ast.NodeOpenBracket})
 			if "" != imgAlt {
-				node.AppendChild(&ast.Node{Type: ast.NodeLinkText, Tokens: []byte(escapeImageAlt(imgAlt))})
+				node.AppendChild(&ast.Node{Type: ast.NodeLinkText, Tokens: []byte(lute.escapeImageAlt(imgAlt))})
 			}
 			node.AppendChild(&ast.Node{Type: ast.NodeCloseBracket})
 			node.AppendChild(&ast.Node{Type: ast.NodeOpenParen})
@@ -2098,32 +2098,33 @@ func (lute *Lute) containsImage(n *html.Node) bool {
 	return false
 }
 
-// escapeImageAlt 转义图片说明中的反斜杠和不成对的方括号，避免保存后图片失效。
-func escapeImageAlt(alt string) string {
+// escapeImageAlt 转义图片说明，使其重新解析后仍然是同样的纯文本。
+func (lute *Lute) escapeImageAlt(alt string) string {
+	// 方括号中的内容可能被解析为链接引用，使图片失效或者脱离所在的链接，所以总是转义
+	ret := escapePunct(alt, func(c byte) bool { return lex.ItemOpenBracket == c || lex.ItemCloseBracket == c })
+	if !strings.ContainsAny(alt, "*_`~=^$<&:\n") {
+		return ret
+	}
+	image := parse.Parse("", []byte("!["+ret+"](x)"), lute.ParseOptions).Root.FirstChild
+	if nil != image {
+		image = image.FirstChild
+	}
+	if nil != image && ast.NodeImage == image.Type && nil == image.Next && alt == string(render.ImageAltText(image)) {
+		return ret
+	}
+	return escapePunct(alt, lex.IsASCIIPunct)
+}
+
+// escapePunct 用反斜杠转义 need 指定的字符，以及会转义后一个字符的反斜杠。
+func escapePunct(text string, need func(c byte) bool) string {
 	buf := &bytes.Buffer{}
-	for i := 0; i < len(alt); i++ {
-		if lex.ItemBackslash == alt[i] && (i+1 == len(alt) || lex.IsASCIIPunct(alt[i+1])) {
+	for i := 0; i < len(text); i++ {
+		if need(text[i]) || (lex.ItemBackslash == text[i] && (i+1 == len(text) || lex.IsASCIIPunct(text[i+1]))) {
 			buf.WriteByte(lex.ItemBackslash)
 		}
-		buf.WriteByte(alt[i])
+		buf.WriteByte(text[i])
 	}
-	alt = buf.String()
-
-	depth := 0
-	for _, c := range alt {
-		if '[' == c {
-			depth++
-		} else if ']' == c {
-			depth--
-		}
-		if 0 > depth {
-			break
-		}
-	}
-	if 0 != depth {
-		alt = strings.NewReplacer("[", "\\[", "]", "\\]").Replace(alt)
-	}
-	return alt
+	return buf.String()
 }
 
 func (lute *Lute) isEmptyText(n *html.Node) bool {

@@ -721,8 +721,12 @@ func (r *VditorRenderer) renderImage(node *ast.Node, entering bool) ast.WalkStat
 }
 
 // imageAlt 返回图片说明的纯文本，并按 HTML 属性值转义。
-// 说明中可能包含转义、HTML 实体和行级代码等节点，它们的标签不能写入 alt 属性。
 func imageAlt(node *ast.Node) []byte {
+	return html.EscapeHTML(bytes.ReplaceAll(ImageAltText(node), editor.CaretTokens, nil))
+}
+
+// ImageAltText 返回图片说明的纯文本。说明中可能包含转义、HTML 实体和行级代码等节点，它们的标签不能写入 alt 属性。
+func ImageAltText(node *ast.Node) []byte {
 	buf := &bytes.Buffer{}
 	ast.Walk(node, func(n *ast.Node, entering bool) ast.WalkStatus {
 		if !entering {
@@ -740,7 +744,7 @@ func imageAlt(node *ast.Node) []byte {
 		}
 		return ast.WalkContinue
 	})
-	return html.EscapeHTML(bytes.ReplaceAll(buf.Bytes(), editor.CaretTokens, nil))
+	return buf.Bytes()
 }
 
 func (r *VditorRenderer) renderLink(node *ast.Node, entering bool) ast.WalkStatus {

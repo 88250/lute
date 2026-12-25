@@ -1423,8 +1423,12 @@ func needLinkRefBrackets(node *ast.Node) bool {
 				return false
 			}
 			// 地址后还有其他文本的不是链接引用定义
-			_, rest, _ := bytes.Cut(bytes.TrimLeft(next.Tokens[1:], " \t"), []byte(" "))
-			rest = bytes.TrimLeft(rest, " \t")
+			rest := bytes.TrimLeft(next.Tokens[1:], " \t")
+			end := bytes.IndexAny(rest, " \t")
+			if 0 > end {
+				return true
+			}
+			rest = bytes.TrimLeft(rest[end:], " \t")
 			return 1 > len(rest) || bytes.IndexByte([]byte("\"'("), rest[0]) >= 0
 		}
 	}

@@ -241,6 +241,8 @@ func TestAdjacentLinkRefFormat(t *testing.T) {
 		"[foo][](bar)",
 		"[foo][]: bar",
 		"[foo][]: bar \"baz\"",
+		"[foo][]: bar\t\"two words\"",
+		"[a *b*][]:\t/b\t'two words'",
 	} {
 		md := text + defs
 		got := l.FormatStr("", md)
@@ -262,14 +264,21 @@ func TestImageAltRoundTrip(t *testing.T) {
 	l := lute.New()
 	defs := "\n\n[r]: /r\n"
 	for alt, want := range map[string]string{
-		"a\\_b":            "a_b",
-		"a &amp; \"b\"":    "a & \"b\"",
-		"`a <b>` c":        "a <b> c",
-		"a **b** *c*":      "a b c",
-		"$a$ b":            "a b",
-		"a\nb":             "a\nb",
-		"a \\] b":          "a \\] b",
-		"[a] \\\\":         "[a] \\\\",
+		"a\\_b":           "a_b",
+		"a &amp; \"b\"":   "a & \"b\"",
+		"`a <b>` c":       "a <b> c",
+		"a **b** *c*":     "a b c",
+		"$a$ b":           "a b",
+		"a\nb":            "a\nb",
+		"a \\] b":         "a \\] b",
+		"\\[r\\] \\\\":    "\\[r\\] \\\\",
+		"[a]":             "\\[a\\]",
+		"\\[r\\]":         "\\[r\\]",
+		"\\*demo\\*":      "\\*demo\\*",
+		"\\_a\\_ \\`b\\`": "\\_a\\_ \\`b\\`",
+		"a * b & c_d < e": "a * b & c_d < e",
+		"a\n\\# b":        "a\n\\# b",
+
 		"a <b>b</b>":       "a <b>b</b>",
 		"&lt;b&gt; &quot;": "<b> \"",
 	} {
@@ -278,6 +287,24 @@ func TestImageAltRoundTrip(t *testing.T) {
 			if got := l.VditorDOM2Md(l.Md2VditorDOM(md)); got != wantMd {
 				t.Errorf("%q became %q, want %q", md, got, wantMd)
 			}
+			if again := l.VditorDOM2Md(l.Md2VditorDOM(wantMd)); again != wantMd {
+				t.Errorf("%q is saved again as %q", wantMd, again)
+			}
+		}
+	}
+}
+
+func TestImageAltInLinkRef(t *testing.T) {
+	l := lute.New()
+	md := "[![\\[r\\]](p)][r] ![\\*demo\\*](p)\n\n[r]: /r\n"
+	want := l.MarkdownStr("", md)
+	if !strings.Contains(want, "<a href=\"/r\"><img src=\"p\" alt=\"[r]\" /></a> <img src=\"p\" alt=\"*demo*\" />") {
+		t.Fatalf("unexpected HTML %s", want)
+	}
+	for i := 0; i < 3; i++ {
+		md = l.VditorDOM2Md(l.Md2VditorDOM(md))
+		if got := l.MarkdownStr("", md); got != want {
+			t.Errorf("save %d: %q is rendered as %s", i+1, md, got)
 		}
 	}
 }
