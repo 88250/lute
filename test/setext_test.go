@@ -19,6 +19,10 @@ import (
 var setextTests = []parseTest{
 
 	{"0", "foo\n---\n", "<h2 id=\"foo\">foo</h2>\n"},
+	{"1", "> foo\n> ---\n", "<blockquote>\n<h2 id=\"foo\">foo</h2>\n</blockquote>\n"},
+	{"2", "> foo\n> ===\n> bar\n", "<blockquote>\n<h1 id=\"foo\">foo</h1>\n<p>bar</p>\n</blockquote>\n"},
+	{"3", "- > foo\n  > ---\n", "<ul>\n<li>\n<blockquote>\n<h2 id=\"foo\">foo</h2>\n</blockquote>\n</li>\n</ul>\n"},
+	{"4", "> foo\n---\n", "<blockquote>\n<p>foo</p>\n</blockquote>\n<hr />\n"},
 }
 
 func TestSetext(t *testing.T) {

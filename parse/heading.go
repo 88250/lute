@@ -174,7 +174,7 @@ func (t *Tree) parseATXHeading() (ok bool, markers, content []byte, level int) {
 }
 
 func (t *Tree) parseSetextHeading() (level int) {
-	ln := lex.TrimWhitespace(t.Context.currentLine)
+	ln := lex.TrimWhitespace(t.Context.currentLine[t.Context.nextNonspace:])
 	var caretInLn bool
 	if t.Context.ParseOption.VditorWYSIWYG || t.Context.ParseOption.VditorIR || t.Context.ParseOption.VditorSV || t.Context.ParseOption.ProtyleWYSIWYG {
 		if bytes.Contains(ln, editor.CaretTokens) {
