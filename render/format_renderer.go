@@ -183,13 +183,7 @@ func NewFormatRenderer(tree *parse.Tree, options *Options, parseOptions *parse.O
 func (r *FormatRenderer) renderCallout(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
 		r.renderBlockquote(node, entering)
-		r.WriteString("[!")
-		r.WriteString(node.CalloutType)
-		r.WriteByte(']')
-		if title := calloutTitle(node); "" != title {
-			r.WriteByte(lex.ItemSpace)
-			r.WriteString(title)
-		}
+		r.WriteString(calloutMarkdown(node))
 		r.Newline()
 	} else {
 		r.renderBlockquote(node, entering)

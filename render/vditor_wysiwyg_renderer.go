@@ -1053,15 +1053,10 @@ func (r *VditorRenderer) renderBlockquoteMarker(node *ast.Node, entering bool) a
 
 func (r *VditorRenderer) renderCallout(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
-		r.Tag("blockquote", [][]string{
-			{"data-block", "0"},
-			{"data-type", "callout"},
-			{"data-subtype", html.EscapeHTMLStr(node.CalloutType)},
-			{"class", "callout"},
-		}, false)
+		r.Tag("blockquote", vditorCalloutAttrs(node), false)
 		r.Tag("p", [][]string{{"data-block", "0"}, {"class", "callout-info"}}, false)
 		r.Tag("span", [][]string{{"class", "vditor-wysiwyg__callout-marker"}}, false)
-		r.WriteString("[!" + html.EscapeHTMLStr(node.CalloutType) + "] ")
+		r.WriteString(html.EscapeHTMLStr(calloutMarker(node)) + " ")
 		r.Tag("/span", nil, false)
 		if "" != node.CalloutIcon {
 			if 1 == node.CalloutIconType {

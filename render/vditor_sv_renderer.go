@@ -1108,11 +1108,7 @@ func (r *VditorSVRenderer) renderCallout(node *ast.Node, entering bool) ast.Walk
 		r.Writer = &bytes.Buffer{}
 		r.nodeWriterStack = append(r.nodeWriterStack, r.Writer)
 		r.Tag("span", [][]string{{"data-type", "text"}, {"class", "vditor-sv__marker--callout"}}, false)
-		r.WriteString("[!" + html.EscapeHTMLStr(node.CalloutType) + "]")
-		if title := calloutEditableInfo(node); "" != title {
-			r.WriteByte(lex.ItemSpace)
-			r.Write(html.EscapeHTML([]byte(title)))
-		}
+		r.WriteString(html.EscapeHTMLStr(calloutMarkdown(node)))
 		r.Tag("/span", nil, false)
 		r.Newline()
 	} else {

@@ -26,15 +26,29 @@ func calloutTitle(node *ast.Node) string {
 		return ""
 	}
 
-	icon := node.CalloutIcon
-	if 1 == node.CalloutIconType {
-		if ast.IsValidCalloutImageSrc(icon) {
-			icon = "![" + ast.CalloutIconImageAlt + "](<" + string(html.EncodeDestination([]byte(icon))) + ">)"
-		} else {
-			icon = ""
-		}
+	return strings.TrimSpace(calloutEditableIcon(node) + " " + node.CalloutTitle)
+}
+
+func calloutMarker(node *ast.Node) string {
+	typ := node.CalloutType
+	if source := node.CalloutSource; nil != source && strings.EqualFold(source.Type, typ) {
+		typ = source.Type
 	}
-	return strings.TrimSpace(icon + " " + node.CalloutTitle)
+	return "[!" + typ + "]"
+}
+
+// 格式化 Markdown 时只写回源码中的图标和标题。思源 BlockDOM 和 HTML 转换沿用原有的默认值省略规则。
+func calloutMarkdown(node *ast.Node) string {
+	title := node.CalloutTitle
+	if source := node.CalloutSource; nil == source {
+		title = calloutTitle(node)
+	} else if source.IconExplicit || node.CalloutIcon != ast.GetCalloutIcon(node.CalloutType) {
+		title = strings.TrimSpace(calloutEditableIcon(node) + " " + title)
+	}
+	if "" != title {
+		return calloutMarker(node) + " " + title
+	}
+	return calloutMarker(node)
 }
 
 func calloutDisplayTitle(node *ast.Node) string {
@@ -60,8 +74,20 @@ func calloutEditableIcon(node *ast.Node) string {
 	return icon
 }
 
-func calloutEditableInfo(node *ast.Node) string {
-	return strings.TrimSpace(calloutEditableIcon(node) + " " + calloutDisplayTitle(node))
+// 默认值仍可在编辑器中直接修改。标记其来源，避免保存时误删用户手写的同名标题或图标。
+func vditorCalloutAttrs(node *ast.Node) [][]string {
+	attrs := [][]string{
+		{"data-block", "0"},
+		{"data-type", "callout"},
+		{"data-subtype", html.EscapeHTMLStr(node.CalloutType)},
+		{"class", "callout"},
+	}
+	if !node.CalloutTitleExplicit {
+		attrs = append(attrs, []string{"data-callout-default", "title"})
+	} else if nil != node.CalloutSource && !node.CalloutSource.IconExplicit && "" != node.CalloutIcon {
+		attrs = append(attrs, []string{"data-callout-default", "icon"})
+	}
+	return attrs
 }
 
 func calloutInlineTree(markdown string, options *parse.Options) *parse.Tree {

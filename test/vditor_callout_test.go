@@ -64,6 +64,71 @@ func TestVditorCalloutRoundTrip(t *testing.T) {
 	}
 }
 
+func TestVditorCalloutMarkdown(t *testing.T) {
+	l := newVditorCalloutLute()
+	for _, md := range []string{
+		"> [!TIP]\n> One\n",
+		"> [!note]\n> One\n",
+		"> [!CUSTOM]\n> One\n",
+		"> [!NOTE] My title\n> One\n",
+		"> [!TIP] Tip\n> One\n",
+		"> [!TIP] 💡 Tip\n> One\n",
+		"> [!TIP] 💡\n> One\n",
+		"> [!TIP] Custom **title**\n> First\n",
+		"> [!tip] Title only\n",
+		"> [!NOTE]\n",
+		"> [!NOTE] ✨ Title\n> One\n",
+		"> [!NOTE] [Link](https://example.com)\n> One\n",
+		"> [!IMPORTANT] ![callout-icon](<https://example.com/icon.png>) Image\n> One\n",
+	} {
+		for mode, got := range map[string]string{
+			"IR":      l.VditorIRDOM2Md(l.Md2VditorIRDOM(md)),
+			"WYSIWYG": l.VditorDOM2Md(l.Md2VditorDOM(md)),
+			"SV":      strings.TrimSuffix(browserTextContent(util.ParseHTML(l.Md2VditorSVDOM(md))), "\n"),
+			"Format":  l.FormatStr("", md),
+		} {
+			if got != md {
+				t.Errorf("%s: expected %q, got %q", mode, md, got)
+			}
+		}
+	}
+}
+
+func TestVditorCalloutEdits(t *testing.T) {
+	l := newVditorCalloutLute()
+	for _, mode := range []struct {
+		name               string
+		render, spin, save func(string) string
+	}{
+		{"IR", l.Md2VditorIRDOM, l.SpinVditorIRDOM, l.VditorIRDOM2Md},
+		{"WYSIWYG", l.Md2VditorDOM, l.SpinVditorDOM, l.VditorDOM2Md},
+	} {
+		for _, md := range []string{"> [!TIP]\n> One\n", "> [!TIP] Tip\n> One\n"} {
+			caret := strings.Replace(mode.render(md), "Tip", "T<wbr>ip", 1)
+			spun := mode.spin(caret)
+			if !strings.Contains(spun, "T<wbr>ip") || mode.save(spun) != md {
+				t.Errorf("%s changed callout on caret movement: %q -> %q", mode.name, md, spun)
+			}
+		}
+		multi := "> [!TIP]\n> First\n>\n> Second\n"
+		if got := mode.save(mode.spin(mode.render(multi))); got != multi {
+			t.Errorf("%s changed body paragraphs: %q", mode.name, got)
+		}
+		dom := mode.render("> [!TIP]\n> One\n")
+		for _, edit := range []struct{ old, replacement, want string }{
+			{"One", "Two<wbr>", "> [!TIP]\n> Two\n"},
+			{"Tip", "New<wbr>", "> [!TIP] New\n> One\n"},
+			{"Tip", "<wbr>", "> [!TIP] 💡\n> One\n"},
+			{"[!TIP]", "[!NOTE]", "> [!NOTE]\n> One\n"},
+		} {
+			edited := strings.Replace(dom, edit.old, edit.replacement, 1)
+			if got := mode.save(mode.spin(edited)); got != edit.want {
+				t.Errorf("%s: expected %q, got %q", mode.name, edit.want, got)
+			}
+		}
+	}
+}
+
 func browserTextContent(node *html.Node) (ret string) {
 	if nil == node {
 		return

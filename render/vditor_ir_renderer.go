@@ -1307,19 +1307,14 @@ func (r *VditorIRRenderer) renderBlockquoteMarker(node *ast.Node, entering bool)
 
 func (r *VditorIRRenderer) renderCallout(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
-		r.Tag("blockquote", [][]string{
-			{"data-block", "0"},
-			{"data-type", "callout"},
-			{"data-subtype", html.EscapeHTMLStr(node.CalloutType)},
-			{"class", "callout"},
-		}, false)
+		r.Tag("blockquote", vditorCalloutAttrs(node), false)
 		class := "callout-info vditor-ir__node"
 		if strings.Contains(node.CalloutType+node.CalloutIcon+node.CalloutTitle, editor.Caret) {
 			class += " vditor-ir__node--expand"
 		}
 		r.Tag("p", [][]string{{"data-block", "0"}, {"class", class}}, false)
 		r.Tag("span", [][]string{{"class", "vditor-ir__marker"}}, false)
-		r.WriteString("[!" + html.EscapeHTMLStr(node.CalloutType) + "] ")
+		r.WriteString(html.EscapeHTMLStr(calloutMarker(node)) + " ")
 		r.Tag("/span", nil, false)
 		if "" != node.CalloutIcon {
 			if 1 == node.CalloutIconType {

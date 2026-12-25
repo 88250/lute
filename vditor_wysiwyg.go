@@ -33,9 +33,7 @@ func (lute *Lute) Md2HTML(markdown string) (sHTML string) {
 
 // SpinVditorDOM 自旋 Vditor DOM，用于所见即所得模式下的编辑。
 func (lute *Lute) SpinVditorDOM(ivHTML string) (ovHTML string) {
-	ivHTML = strings.ReplaceAll(ivHTML, editor.FrontEndCaret, editor.Caret)
-	markdown := lute.vditorDOM2Md(ivHTML)
-	tree := parse.Parse("", []byte(markdown), lute.ParseOptions)
+	tree := lute.spinVditorTree(ivHTML, lute.genASTByVditorDOM)
 	renderer := render.NewVditorRenderer(tree, lute.RenderOptions, lute.ParseOptions)
 	output := renderer.Render()
 	ovHTML = strings.ReplaceAll(string(output), editor.Caret, editor.FrontEndCaret)
@@ -116,6 +114,28 @@ func (lute *Lute) HTML2Md(html string) (markdown string) {
 }
 
 func (lute *Lute) vditorDOM2Md(htmlStr string) (markdown string) {
+	markdown, _ = lute.vditorMarkdown(htmlStr, lute.genASTByVditorDOM)
+	return
+}
+
+func (lute *Lute) spinVditorTree(dom string, gen func(*html.Node, *parse.Tree)) *parse.Tree {
+	dom = strings.ReplaceAll(dom, editor.FrontEndCaret, editor.Caret)
+	markdown, caretInDefaultTitle := lute.vditorMarkdown(dom, gen)
+	tree := parse.Parse("", []byte(markdown), lute.ParseOptions)
+	// 自旋经由 Markdown 传递光标。光标所在的默认标题需要保留位置和来源，避免下次保存时写入标题。
+	if caretInDefaultTitle {
+		ast.Walk(tree.Root, func(n *ast.Node, entering bool) ast.WalkStatus {
+			if entering && ast.NodeCallout == n.Type && strings.Contains(n.CalloutTitle, editor.Caret) {
+				n.CalloutTitleExplicit = false
+				return ast.WalkStop
+			}
+			return ast.WalkContinue
+		})
+	}
+	return tree
+}
+
+func (lute *Lute) vditorMarkdown(htmlStr string, gen func(*html.Node, *parse.Tree)) (markdown string, caretInDefaultTitle bool) {
 	// 删掉插入符
 	htmlStr = strings.ReplaceAll(htmlStr, editor.FrontEndCaret, "")
 
@@ -136,13 +156,17 @@ func (lute *Lute) vditorDOM2Md(htmlStr string) (markdown string) {
 	tree := &parse.Tree{Name: "", Root: &ast.Node{Type: ast.NodeDocument}, Context: &parse.Context{ParseOption: lute.ParseOptions}}
 	tree.Context.Tip = tree.Root
 	for c := htmlRoot.FirstChild; nil != c; c = c.NextSibling {
-		lute.genASTByVditorDOM(c, tree)
+		gen(c, tree)
 	}
 
 	// 调整树结构
 	ast.Walk(tree.Root, func(n *ast.Node, entering bool) ast.WalkStatus {
 		if entering {
 			switch n.Type {
+			case ast.NodeCallout:
+				if !n.CalloutTitleExplicit && strings.Contains(n.CalloutTitle, editor.Caret) {
+					caretInDefaultTitle = true
+				}
 			case ast.NodeCodeSpan:
 				if 0 < n.CodeMarkerLen && nil != n.Next && ast.NodeCodeSpan == n.Next.Type && n.CodeMarkerLen == n.Next.CodeMarkerLen {
 					// 合并代码节点 https://github.com/Vanessa219/vditor/issues/167
@@ -896,6 +920,55 @@ func vditorLinkRefDefs(n *html.Node) string {
 		text = strings.TrimRight(text, "\n") + "\n\n"
 	}
 	return text
+}
+
+// restoreVditorCallout 把编辑器首段还原成提示块首行，避免把标题和正文当成两个段落。
+func (lute *Lute) restoreVditorCallout(dom *html.Node, node *ast.Node, context *parse.Context) {
+	info := dom.FirstChild
+	if nil == info || atom.P != info.DataAtom || !strings.Contains(" "+util.DomAttrValue(info, "class")+" ", " callout-info ") {
+		return
+	}
+	marker := node.FirstChild
+	if nil == marker || ast.NodeBlockquoteMarker != marker.Type || nil == marker.Next || ast.NodeParagraph != marker.Next.Type {
+		return
+	}
+
+	// 使用当前可编辑的标记和行级 Markdown，不能用旧的 data-subtype 覆盖类型修改。
+	header := marker.Next
+	doc := &ast.Node{Type: ast.NodeDocument}
+	doc.AppendChild(header)
+	line := strings.TrimSpace(lute.formatVditorTree(&parse.Tree{Root: doc, Context: context}))
+	typ, title, ok := strings.Cut(line, "]")
+	if !ok || !strings.HasPrefix(typ, "[!") || len(typ) <= 2 || strings.Contains(line, "\n") {
+		marker.InsertAfter(header)
+		return
+	}
+	title = strings.TrimSpace(title)
+	caretInDefaultTitle := false
+	if defaults := util.DomAttrValue(dom, "data-callout-default"); defaults != "" {
+		original := util.DomAttrValue(dom, "data-subtype")
+		icon, label := ast.GetCalloutIcon(original), ast.GetCalloutTitle(original)
+		if "" == label {
+			label = original
+		}
+		// 只剩图标时，用户显式清空了标题，必须保留图标以区分省略标题的写法。
+		if "" == icon || strings.HasPrefix(title, icon+" ") {
+			title = strings.TrimSpace(title[len(icon):])
+			if "title" == defaults && strings.ReplaceAll(title, editor.Caret, "") == label {
+				caretInDefaultTitle = strings.Contains(title, editor.Caret)
+				if !caretInDefaultTitle {
+					title = ""
+				}
+			}
+		}
+	}
+
+	marker.Unlink()
+	node.Type = ast.NodeCallout
+	context.ParseCalloutInfo(node, typ[2:], title, nil == node.FirstChild)
+	if caretInDefaultTitle {
+		node.CalloutTitleExplicit = false
+	}
 }
 
 // genASTByVditorDOM 根据指定的 Vditor DOM 节点 n 进行深度优先遍历并逐步生成 Markdown 语法树 tree。
@@ -1801,6 +1874,10 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 	}
 
 	switch n.DataAtom {
+	case atom.Blockquote:
+		if "callout" == dataType && lute.ParseOptions.Callout {
+			lute.restoreVditorCallout(n, node, tree.Context)
+		}
 	case atom.Span:
 		if strings.Contains(class, "vditor-comment") {
 			tree.Context.Tip.AppendChild(&ast.Node{Type: ast.NodeInlineHTML, Tokens: []byte("</span>")})

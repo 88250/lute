@@ -27,9 +27,7 @@ import (
 // SpinVditorIRDOM 自旋 Vditor Instant-Rendering DOM，用于即时渲染模式下的编辑。
 func (lute *Lute) SpinVditorIRDOM(ivHTML string) (ovHTML string) {
 	// 替换插入符
-	ivHTML = strings.ReplaceAll(ivHTML, "<wbr>", editor.Caret)
-	markdown := lute.vditorIRDOM2Md(ivHTML)
-	tree := parse.Parse("", []byte(markdown), lute.ParseOptions)
+	tree := lute.spinVditorTree(ivHTML, lute.genASTByVditorIRDOM)
 	renderer := render.NewVditorIRRenderer(tree, lute.RenderOptions, lute.ParseOptions)
 	output := renderer.Render()
 	// 替换插入符
@@ -83,53 +81,7 @@ func (lute *Lute) VditorIRDOM2Md(htmlStr string) (markdown string) {
 }
 
 func (lute *Lute) vditorIRDOM2Md(htmlStr string) (markdown string) {
-	// 删掉插入符
-	htmlStr = strings.ReplaceAll(htmlStr, "<wbr>", "")
-
-	// 替换结尾空白，否则 HTML 解析会产生冗余节点导致生成空的代码块
-	htmlStr = strings.ReplaceAll(htmlStr, "\t\n", "\n")
-	htmlStr = strings.ReplaceAll(htmlStr, "    \n", "  \n")
-
-	// 将字符串解析为 DOM 树
-	htmlRoot := util.ParseHTML(htmlStr)
-	if nil == htmlRoot {
-		return
-	}
-
-	// 调整 DOM 结构
-	lute.adjustVditorDOM(htmlRoot)
-
-	// 将 HTML 树转换为 Markdown AST
-	tree := &parse.Tree{Name: "", Root: &ast.Node{Type: ast.NodeDocument}, Context: &parse.Context{ParseOption: lute.ParseOptions}}
-	tree.Context.Tip = tree.Root
-	for c := htmlRoot.FirstChild; nil != c; c = c.NextSibling {
-		lute.genASTByVditorIRDOM(c, tree)
-	}
-
-	// 调整树结构
-	ast.Walk(tree.Root, func(n *ast.Node, entering bool) ast.WalkStatus {
-		if entering {
-			switch n.Type {
-			case ast.NodeCodeSpan:
-				if 0 < n.CodeMarkerLen && nil != n.Next && ast.NodeCodeSpan == n.Next.Type && n.CodeMarkerLen == n.Next.CodeMarkerLen {
-					// 合并代码节点 https://github.com/Vanessa219/vditor/issues/167
-					n.FirstChild.Next.Tokens = append(n.FirstChild.Next.Tokens, n.Next.FirstChild.Next.Tokens...)
-					n.Next.Unlink()
-				}
-			case ast.NodeList:
-				// 浏览器生成的子列表是 ul.ul 形式，需要将其调整为 ul.li.ul
-				if nil != n.Parent && ast.NodeList == n.Parent.Type {
-					if previousLi := n.Previous; nil != previousLi {
-						previousLi.AppendChild(n)
-					}
-				}
-			}
-		}
-		return ast.WalkContinue
-	})
-
-	// 将 AST 进行 Markdown 格式化渲染
-	markdown = lute.formatVditorTree(tree)
+	markdown, _ = lute.vditorMarkdown(htmlStr, lute.genASTByVditorIRDOM)
 	return
 }
 
@@ -823,6 +775,10 @@ func (lute *Lute) genASTByVditorIRDOM(n *html.Node, tree *parse.Tree) {
 	}
 
 	switch n.DataAtom {
+	case atom.Blockquote:
+		if "callout" == dataType && lute.ParseOptions.Callout {
+			lute.restoreVditorCallout(n, node, tree.Context)
+		}
 	case atom.A:
 		node.AppendChild(&ast.Node{Type: ast.NodeCloseBracket})
 		node.AppendChild(&ast.Node{Type: ast.NodeOpenParen})

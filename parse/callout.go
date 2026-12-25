@@ -80,10 +80,25 @@ func (context *Context) calloutFinalize(callout *ast.Node) {
 	}
 
 	typ := string(bytes.TrimSpace(content[2:end]))
+	context.ParseCalloutInfo(callout, typ, string(bytes.TrimSpace(content[end+1:])), titleOnly)
+	if titleOnly {
+		// 单行提示块的首行只包含标题，不生成正文段落。
+		p.Unlink()
+		return
+	}
+	p.Tokens = bytes.Join(lines[1:], []byte("\n"))
+	// 行级解析会清理 Tokens 为 nil 的段落，已有属性时保留空切片。
+	if 0 == len(p.Tokens) && 0 == len(p.KramdownIAL) {
+		p.Tokens = nil
+	}
+}
+
+// ParseCalloutInfo 解析提示块首行，供 Markdown 和 Vditor 编辑后的标题共用。
+func (context *Context) ParseCalloutInfo(callout *ast.Node, typ, title string, titleOnly bool) {
+	callout.CalloutSource = &ast.CalloutSource{Type: typ}
 	if upper := strings.ToUpper(typ); titleOnly && ast.IsBuiltInCalloutType(upper) {
 		typ = upper
 	}
-	title := string(bytes.TrimSpace(content[end+1:]))
 	callout.CalloutType = typ
 	callout.CalloutTitleExplicit = "" != title
 	if icon, remains, ok := context.parseCalloutImageIcon(title); ok {
@@ -108,21 +123,12 @@ func (context *Context) calloutFinalize(callout *ast.Node) {
 		}
 	}
 
+	callout.CalloutSource.IconExplicit = "" != callout.CalloutIcon
 	if "" == callout.CalloutIcon && ast.IsBuiltInCalloutType(typ) {
 		callout.CalloutIcon = ast.GetCalloutIcon(typ)
 	}
 
 	callout.CalloutTitle = title
-	if titleOnly {
-		// 单行提示块的首行只包含标题，不生成正文段落。
-		p.Unlink()
-		return
-	}
-	p.Tokens = bytes.Join(lines[1:], []byte("\n"))
-	// 行级解析会清理 Tokens 为 nil 的段落，已有属性时保留空切片。
-	if 0 == len(p.Tokens) && 0 == len(p.KramdownIAL) {
-		p.Tokens = nil
-	}
 }
 
 func (context *Context) parseCalloutImageIcon(title string) (icon, remains string, ok bool) {
