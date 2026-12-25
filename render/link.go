@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"strings"
 
+	"github.com/88250/lute/lex"
 	"github.com/88250/lute/util"
 )
 
@@ -24,6 +25,33 @@ func (r *BaseRenderer) EncodeLinkSpace(dest string) string {
 
 	// Improve export of Markdown hyperlink spaces and markers https://github.com/siyuan-note/siyuan/issues/9792
 	return strings.ReplaceAll(dest, " ", "%20")
+}
+
+// escapeLinkRefDest 转义链接引用定义地址中不成对的圆括号，否则重解析时该行不再是定义。已转义的圆括号保持不变。
+func escapeLinkRefDest(dest []byte) []byte {
+	var unmatched []int // 不成对的圆括号位置，按升序排列
+	for i, token := range dest {
+		if (lex.ItemOpenParen != token && lex.ItemCloseParen != token) || lex.IsBackslashEscapePunct(dest, i) {
+			continue
+		}
+		if last := len(unmatched) - 1; lex.ItemCloseParen == token && 0 <= last && lex.ItemOpenParen == dest[unmatched[last]] {
+			unmatched = unmatched[:last]
+			continue
+		}
+		unmatched = append(unmatched, i)
+	}
+	if 1 > len(unmatched) {
+		return dest
+	}
+
+	ret := make([]byte, 0, len(dest)+len(unmatched))
+	start := 0
+	for _, i := range unmatched {
+		ret = append(ret, dest[start:i]...)
+		ret = append(ret, lex.ItemBackslash)
+		start = i
+	}
+	return append(ret, dest[start:]...)
 }
 
 func (r *BaseRenderer) LinkPath(dest []byte) []byte {
