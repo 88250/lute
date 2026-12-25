@@ -1490,6 +1490,9 @@ func (r *ProtyleExportMdRenderer) renderLink(node *ast.Node, entering bool) ast.
 		}
 		if 1 == node.LinkType {
 			dest := node.ChildByType(ast.NodeLinkDest).Tokens
+			if nil != node.Parent && ast.NodeLinkRefDef == node.Parent.Type {
+				dest = escapeLinkRefDest(dest)
+			}
 			r.Write(dest)
 			return ast.WalkSkipChildren
 		}

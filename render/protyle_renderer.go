@@ -767,7 +767,7 @@ func (r *ProtyleRenderer) renderLinkRefDef(node *ast.Node, entering bool) ast.Wa
 			return ast.WalkContinue
 		}
 
-		dest := node.FirstChild.ChildByType(ast.NodeLinkDest).Tokens
+		dest := escapeLinkRefDest(node.FirstChild.ChildByType(ast.NodeLinkDest).Tokens)
 		destStr := util.BytesToStr(dest)
 		r.WriteString("[" + util.BytesToStr(node.Tokens) + "]:")
 		if editor.Caret != destStr {
