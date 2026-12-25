@@ -174,3 +174,45 @@ func TestLinkBeforeQuoteRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkRefContentRoundTrip(t *testing.T) {
+	l := lute.New()
+	defs := "\n\n[r]: https://example.com\n[i]: https://example.com/i.png\n"
+	for _, text := range []string{
+		"[foo **bar** baz][r]",
+		"[*foo* bar][r]",
+		"[`foo`][r]",
+		"[foo\nbar][r]",
+		"[foo\\_bar][r]",
+		"[foo &amp; bar][r]",
+		"[**r**][r]",
+		"[![foo](https://example.com/a.png)][r]",
+		"[**foo**][r] [`bar`][r][baz][r]",
+	} {
+		md := "See " + text + " now" + defs
+		for mode, got := range markdownRoundTrips(l, md) {
+			if got != md {
+				t.Errorf("%s: %q became %q", mode, md, got)
+			}
+		}
+	}
+
+	// 格式化渲染会将图片引用转换为内联图片
+	for _, c := range [][2]string{
+		{"[![foo][i]][r]", "[![foo](https://example.com/i.png)][r]"},
+		{"![foo][i] ![bar](https://example.com/a.png)", "![foo](https://example.com/i.png) ![bar](https://example.com/a.png)"},
+	} {
+		for mode, got := range markdownRoundTrips(l, c[0]+defs) {
+			want := c[0] + defs
+			if "format" == mode {
+				want = c[1] + defs
+			}
+			if got != want {
+				t.Errorf("%s: %q became %q, want %q", mode, c[0]+defs, got, want)
+			}
+		}
+	}
+	if got := l.FormatStr("", "![foo][i]\n\n[i]: /i.png \"bar\"\n"); !strings.HasPrefix(got, "![foo](/i.png \"bar\")\n") {
+		t.Errorf("title of an image reference: %q", got)
+	}
+}

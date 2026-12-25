@@ -18,6 +18,7 @@ import (
 
 var spinVditorDOMTests = []*parseTest{
 
+	{"165", "<p data-block=\"0\">baz <span data-type=\"link-ref\" data-link-label=\"r\">foo <strong data-marker=\"**\">b<wbr>ar</strong></span></p><div data-block=\"0\" data-type=\"link-ref-defs-block\">[r]: bar\n</div>", "<p data-block=\"0\">baz <span data-type=\"link-ref\" data-link-label=\"r\">foo <strong data-marker=\"**\">b<wbr>ar</strong></span>\u200b</p><div data-block=\"0\" data-type=\"link-ref-defs-block\">[r]: bar\n</div>"},
 	{"164", "<p data-block=\"0\">&lt;https://example.com/%E2%80%B8<wbr>&gt;</p>", "<p data-block=\"0\"><a href=\"https://example.com/%E2%80%B8\">https://example.com/<wbr></a><wbr></p>"},
 	{"163", "<p data-block=\"0\">&lt;mailto:foo@example.com<wbr>&gt;</p>", "<p data-block=\"0\"><a href=\"mailto:foo@example.com\">mailto:foo@example.com</a><wbr></p>"},
 	{"162", "<p data-block=\"0\">&lt;<wbr>https://example.com&gt;</p>", "<p data-block=\"0\"><a href=\"https://example.com\">https://example.com</a><wbr></p>"},

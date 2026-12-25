@@ -1264,6 +1264,10 @@ func (r *FormatRenderer) renderStrikethrough2CloseMarker(node *ast.Node, enterin
 
 func (r *FormatRenderer) renderLinkTitle(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
+		if nil != node.Previous && ast.NodeLinkSpace != node.Previous.Type {
+			// 图片引用 ![text][label] 的标题来自链接引用定义，和链接地址之间没有空格节点
+			r.WriteByte(lex.ItemSpace)
+		}
 		r.WriteByte(lex.ItemDoublequote)
 		r.Write(html.EscapeHTML(node.Tokens))
 		r.WriteByte(lex.ItemDoublequote)
@@ -1374,7 +1378,7 @@ func (r *FormatRenderer) renderLink(node *ast.Node, entering bool) ast.WalkStatu
 	if entering {
 		r.LinkTextAutoSpacePrevious(node)
 		if 3 == node.LinkType {
-			text := node.ChildByType(ast.NodeLinkText).Tokens
+			text := r.linkRefText(node)
 			if bytes.Equal(text, node.LinkRefLabel) {
 				r.WriteString("[" + util.BytesToStr(text) + "]")
 			} else {
@@ -1391,6 +1395,30 @@ func (r *FormatRenderer) renderLink(node *ast.Node, entering bool) ast.WalkStatu
 		r.LinkTextAutoSpaceNext(node)
 	}
 	return ast.WalkContinue
+}
+
+// linkRefText 返回链接引用 [text][label] 中的 text，其中可能包含强调、行级代码、图片和软换行等多个行级节点。
+func (r *FormatRenderer) linkRefText(node *ast.Node) []byte {
+	var children []*ast.Node
+	for n := node.FirstChild; nil != n; n = n.Next {
+		switch n.Type {
+		case ast.NodeOpenBracket, ast.NodeCloseBracket, ast.NodeOpenParen, ast.NodeLinkDest, ast.NodeLinkSpace, ast.NodeLinkTitle, ast.NodeCloseParen:
+		default:
+			children = append(children, n)
+		}
+	}
+	if 1 == len(children) && ast.NodeLinkText == children[0].Type {
+		return children[0].Tokens
+	}
+
+	writer, lastOut := r.Writer, r.LastOut
+	r.Writer, r.LastOut = &bytes.Buffer{}, lex.ItemOpenBracket
+	for _, n := range children {
+		ast.Walk(n, r.renderNode)
+	}
+	text := r.Writer.Bytes()
+	r.Writer, r.LastOut = writer, lastOut
+	return text
 }
 
 func (r *FormatRenderer) renderHTML(node *ast.Node, entering bool) ast.WalkStatus {

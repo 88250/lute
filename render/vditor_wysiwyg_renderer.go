@@ -708,6 +708,11 @@ func (r *VditorRenderer) renderImage(node *ast.Node, entering bool) ast.WalkStat
 		return ast.WalkContinue
 	}
 
+	if 3 == node.LinkType {
+		// 图片引用在进入节点时已经完整渲染，没有增加 DisableTags
+		return ast.WalkContinue
+	}
+
 	r.DisableTags--
 	if 0 == r.DisableTags {
 		r.WriteByte(lex.ItemDoublequote)
@@ -741,21 +746,14 @@ func (r *VditorRenderer) renderLink(node *ast.Node, entering bool) ast.WalkStatu
 				r.WriteString(editor.Zwsp)
 			}
 
-			linkText := node.ChildrenByType(ast.NodeLinkText)
-			var text string
-			if 0 < len(linkText) {
-				text = string(linkText[0].Tokens)
-			}
 			label := string(node.LinkRefLabel)
 			attrs := [][]string{{"data-type", "link-ref"}, {"data-link-label", label}}
 			r.Tag("span", attrs, false)
-			r.WriteString(text)
+		} else {
 			r.Tag("/span", nil, false)
 			r.WriteString(editor.Zwsp)
-			return ast.WalkSkipChildren
-		} else {
-			return ast.WalkContinue
 		}
+		return ast.WalkContinue
 	}
 
 	if entering {
