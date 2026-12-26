@@ -87,3 +87,20 @@ func TestCalloutSetextFormat(t *testing.T) {
 		}
 	}
 }
+
+func TestCalloutSetextLinkBody(t *testing.T) {
+	luteEngine := lute.New()
+	luteEngine.SetCallout(true)
+	for _, test := range []parseTest{
+		{"0", "> [!a](b)\n> ---\n> body\n", "<blockquote>\n<h2><a href=\"b\">!a</a></h2>\n<p>body</p>\n</blockquote>\n"},
+		{"1", "> [!a](b)\n> ===\n>\n> body\n", "<blockquote>\n<h1><a href=\"b\">!a</a></h1>\n<p>body</p>\n</blockquote>\n"},
+		{"2", "> [![i](j)](b)\n> ---\n> body\n", "<blockquote>\n<h2><a href=\"b\"><img src=\"j\" alt=\"i\" /></a></h2>\n<p>body</p>\n</blockquote>\n"},
+	} {
+		formatted := luteEngine.FormatStr(test.name, test.from)
+		for _, markdown := range []string{test.from, formatted} {
+			if got := luteEngine.MarkdownStr(test.name, markdown); test.to != got {
+				t.Fatalf("test case [%s] failed\nexpected\n\t%q\ngot\n\t%q\noriginal markdown text\n\t%q", test.name, test.to, got, markdown)
+			}
+		}
+	}
+}
