@@ -64,6 +64,14 @@ func CalloutContinue(callout *ast.Node, context *Context) int {
 	return 1
 }
 
+// isCalloutTitleOnly 判断 tokens 是否仅包含提示块声明，引述中的链接和图片不是提示块声明。
+func isCalloutTitleOnly(tokens []byte) bool {
+	content := bytes.TrimSpace(tokens)
+	end := bytes.IndexByte(content, ']')
+	return !bytes.Contains(content, []byte("\n")) && 3 <= end && bytes.HasPrefix(content, []byte("[!")) &&
+		!bytes.ContainsRune(content[2:end], '[') && !bytes.HasPrefix(content[end+1:], []byte("("))
+}
+
 func (context *Context) calloutFinalize(callout *ast.Node) {
 	p := callout.FirstChild
 	lines := bytes.Split(p.Tokens, []byte("\n"))
@@ -71,9 +79,10 @@ func (context *Context) calloutFinalize(callout *ast.Node) {
 	end := bytes.IndexByte(content, ']')
 	// 带属性的空段落仍是正文，保留其 ID 和属性。
 	titleOnly := 1 == len(lines) && nil == p.Next && 0 == len(p.KramdownIAL)
+	setextTitle := ast.NodeHeading == p.Type && p.HeadingSetext && 1 == len(lines)
 	if 3 > end || !bytes.HasPrefix(content, []byte("[!")) ||
-		titleOnly && (bytes.ContainsRune(content[2:end], '[') || end+1 < len(content) && '(' == content[end+1]) {
-		// 引述中的链接和图片不能作为单行提示块。
+		(titleOnly || setextTitle) && (bytes.ContainsRune(content[2:end], '[') || end+1 < len(content) && '(' == content[end+1]) {
+		// 引述中的链接和图片不能作为单行提示块，也不能作为 Setext 标题的提示块声明。
 		callout.Type = ast.NodeBlockquote
 		callout.PrependChild(&ast.Node{Type: ast.NodeBlockquoteMarker})
 		return

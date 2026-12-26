@@ -51,6 +51,11 @@ func SetextHeadingStart(t *Tree, container *ast.Node) int {
 		return 0
 	}
 
+	if callout := container.Parent; ast.NodeCallout == callout.Type && callout.FirstChild == container && isCalloutTitleOnly(container.Tokens) {
+		// 段落中只有提示块声明，没有可用作标题的正文
+		return 0
+	}
+
 	if t.Context.ParseOption.GFMTable {
 		// 尝试解析表，因为可能出现如下情况：
 		//
@@ -93,6 +98,12 @@ func SetextHeadingStart(t *Tree, container *ast.Node) int {
 		t.Context.Tip = child
 		t.Context.advanceOffset(t.Context.currentLineLen-t.Context.offset, false)
 		return 2
+	}
+
+	if ok, _ := t.parseThematicBreak(); ok {
+		// 段落中只有链接引用定义，当前行是分隔线，不保留空段落
+		t.Context.Tip = container.Parent
+		container.Unlink()
 	}
 	return 0
 }
@@ -174,7 +185,7 @@ func (t *Tree) parseATXHeading() (ok bool, markers, content []byte, level int) {
 }
 
 func (t *Tree) parseSetextHeading() (level int) {
-	ln := lex.TrimWhitespace(t.Context.currentLine)
+	ln := lex.TrimWhitespace(t.Context.currentLine[t.Context.nextNonspace:])
 	var caretInLn bool
 	if t.Context.ParseOption.VditorWYSIWYG || t.Context.ParseOption.VditorIR || t.Context.ParseOption.VditorSV || t.Context.ParseOption.ProtyleWYSIWYG {
 		if bytes.Contains(ln, editor.CaretTokens) {
