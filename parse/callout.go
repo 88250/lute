@@ -64,6 +64,14 @@ func CalloutContinue(callout *ast.Node, context *Context) int {
 	return 1
 }
 
+// isCalloutTitleOnly 判断 tokens 是否仅包含提示块声明，引述中的链接和图片不是提示块声明。
+func isCalloutTitleOnly(tokens []byte) bool {
+	content := bytes.TrimSpace(tokens)
+	end := bytes.IndexByte(content, ']')
+	return !bytes.Contains(content, []byte("\n")) && 3 <= end && bytes.HasPrefix(content, []byte("[!")) &&
+		!bytes.ContainsRune(content[2:end], '[') && !bytes.HasPrefix(content[end+1:], []byte("("))
+}
+
 func (context *Context) calloutFinalize(callout *ast.Node) {
 	p := callout.FirstChild
 	lines := bytes.Split(p.Tokens, []byte("\n"))
