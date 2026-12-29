@@ -16,6 +16,7 @@ import (
 
 	"github.com/88250/lute"
 	"github.com/88250/lute/ast"
+	"github.com/88250/lute/editor"
 	"github.com/88250/lute/parse"
 )
 
@@ -36,6 +37,7 @@ func TestHTMLTextStyle(t *testing.T) {
 		{"table", `<table><tr><td><small style="color:red">A<strong>B</strong></small></td><td>C</td></tr></table>`, []string{`data-type="NodeTable"`, `font-size: 0.833333em;`, `color: red;`}},
 		{"font", `<p><font color="#123456" face="Arial" size="4">A<strong>B</strong></font></p>`, []string{`font-family: Arial;`, `font-size: 1.200000rem;`, `data-type="strong"`}},
 		{"styled code", `<p><code style="color:red;font-size:12px">A</code></p>`, []string{`data-type="code"`, `color: red;`, `font-size: 12.000000px;`}},
+		{"code with backticks", "<p><span style=\"color:red\">A</span> <span data-type=\"code\">`B`</span></p>", []string{`color: red;`, "\"code\">" + editor.WordJoiner + "`B`</span>"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			output := engine.HTML2BlockDOM(tc.input)

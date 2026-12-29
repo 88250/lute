@@ -19,6 +19,12 @@ import (
 
 var html2MdTests = []parseTest{
 
+	{"277", "<span data-type=\"code\">``a``</span>", "` ``a`` `\n"},
+	{"276", "<span data-type=\"code\">a``b```c</span>", "`a``b```c`\n"},
+	{"275", "<span data-type=\"code\">a `b` c</span>", "``a `b` c``\n"},
+	{"274", "<table><thead><tr><th>foo</th></tr></thead><tbody><tr><td><pre><code>a``b</code></pre></td></tr></tbody></table>", "| foo    |\n| -------- |\n| `a``b` |\n"},
+	{"273", "<table><thead><tr><th>foo</th></tr></thead><tbody><tr><td><pre><code>```js\nfoo\n```</code></pre></td></tr></tbody></table>", "| foo                     |\n| ------------------------- |\n| `` ```js ``<br/>`foo`<br/>`` ``` `` |\n"},
+	{"272", "<table><thead><tr><th>foo</th></tr></thead><tbody><tr><td><pre><code>a `b` c</code></pre></td></tr></tbody></table>", "| foo       |\n| ----------- |\n| ``a `b` c`` |\n"},
 	{"271", `<code><!--x--><span>text<img src="npm.svg" alt="npm"> install</span><!--y--></code>`, "`<span>text<img src=\"npm.svg\" alt=\"npm\"/> install</span>`\n"},
 	{"270", "<code>&lt;!--x--&gt;visible&lt;!--y--&gt;</code>", "`<!--x-->visible<!--y-->`\n"},
 	{"269", "<pre><code><!--x-->visible<!--y--></code></pre>", "```\nvisible\n```\n"},
