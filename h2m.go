@@ -111,7 +111,7 @@ func (lute *Lute) HTMLNode2Tree(n *html.Node) (ret *parse.Tree) {
 			return ast.WalkContinue
 		})
 	}
-	// 代码内容包含反引号时确定标记符长度，需要在上面平铺格式之后处理，否则补的空格会混入正文
+	// 代码内容包含反引号时确定标记符长度，首尾补空格由渲染器处理，这里不能修改代码原文
 	ast.Walk(ret.Root, func(node *ast.Node, entering bool) ast.WalkStatus {
 		if !entering || ast.NodeCodeSpanContent != node.Type || 0 != node.Parent.CodeMarkerLen || !bytes.Contains(node.Tokens, []byte("`")) {
 			return ast.WalkContinue
@@ -122,10 +122,6 @@ func (lute *Lute) HTMLNode2Tree(n *html.Node) (ret *parse.Tree) {
 				// 内容中存在连续两个反引号时不能使用两个反引号作为标记符，否则会提前结束代码
 				node.Parent.CodeMarkerLen = 1
 			}
-		}
-		if bytes.HasPrefix(node.Tokens, []byte("`")) || bytes.HasSuffix(node.Tokens, []byte("`")) {
-			// 首尾需要同时补空格，解析时才会剔除
-			node.Tokens = append(append([]byte(" "), node.Tokens...), ' ')
 		}
 		return ast.WalkContinue
 	})
@@ -1300,23 +1296,9 @@ func (lute *Lute) genASTByDOM(n *html.Node, tree *parse.Tree) {
 			code = bytes.ReplaceAll(code, []byte("\n"), []byte(" "))
 		}
 
-		content := &ast.Node{Type: ast.NodeCodeSpanContent, Tokens: code}
 		node.Type = ast.NodeCodeSpan
-		if bytes.Contains(code, []byte("```")) {
-			node.CodeMarkerLen = 2
-		} else if bytes.Contains(code, []byte("``")) {
-			node.CodeMarkerLen = 1
-		} else if bytes.Contains(code, []byte("`")) {
-			node.CodeMarkerLen = 2
-		}
 		node.AppendChild(&ast.Node{Type: ast.NodeCodeSpanOpenMarker, Tokens: []byte("`")})
-		if bytes.Contains(code, []byte("``")) {
-			content.Tokens = append([]byte(" "), content.Tokens...)
-		}
-		node.AppendChild(content)
-		if bytes.Contains(code, []byte("``")) {
-			content.Tokens = append(content.Tokens, ' ')
-		}
+		node.AppendChild(&ast.Node{Type: ast.NodeCodeSpanContent, Tokens: code})
 		node.AppendChild(&ast.Node{Type: ast.NodeCodeSpanCloseMarker, Tokens: []byte("`")})
 		tree.Context.Tip.AppendChild(node)
 		tree.Context.Tip = node

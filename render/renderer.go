@@ -1080,6 +1080,20 @@ func (r *BaseRenderer) ParagraphContainImgOnly(paragraph *ast.Node) (ret bool) {
 	return
 }
 
+// needPadCodeSpan 判断渲染行级代码的 Markdown 标记符时是否需要在代码首尾补空格。
+// 只要有一侧的反引号会和标记符连在一起，首尾就需要同时补空格，解析时才会剔除。
+func needPadCodeSpan(codeSpan *ast.Node) bool {
+	content := codeSpan.ChildByType(ast.NodeCodeSpanContent)
+	if nil == content {
+		return false
+	}
+	backticks := []byte("``")
+	if 1 < codeSpan.CodeMarkerLen {
+		backticks = []byte("`")
+	}
+	return bytes.HasPrefix(content.Tokens, backticks) || bytes.HasSuffix(content.Tokens, backticks)
+}
+
 func (r *BaseRenderer) needUseHTMLTable(table *ast.Node) (ret bool) {
 	ast.Walk(table, func(n *ast.Node, entering bool) ast.WalkStatus {
 		if !entering {
