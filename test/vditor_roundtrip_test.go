@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/88250/lute"
+	"github.com/88250/lute/util"
 )
 
 func markdownRoundTrips(l *lute.Lute, md string) map[string]string {
@@ -115,6 +116,44 @@ func TestVditorLinkRefBeforeParagraph(t *testing.T) {
 	} {
 		if got != md {
 			t.Errorf("%s: %q became %q", mode, md, got)
+		}
+	}
+}
+
+func TestVditorReferenceEditing(t *testing.T) {
+	defs := "\n\n[foo]: /foo\n[x]: /x\n"
+	for _, mode := range []string{"IR", "WYSIWYG", "SV"} {
+		l := lute.New()
+		l.SetVditorIR(mode == "IR")
+		l.SetVditorWYSIWYG(mode == "WYSIWYG")
+		l.SetVditorSV(mode == "SV")
+		render := lute.New()
+		for _, md := range []string{
+			"[r]\n\n[r]: <docs/abc (1).html> \"My title\"\n",
+			"[r]\n\n[r]: <a b&amp;c> \"Title\"\n",
+			"[r]\n\n[r]: <> \"Empty\"\n",
+			"[foo][][x]" + defs,
+			"[foo][][bar](/bar)" + defs,
+			"[foo][](bar)" + defs,
+			"[foo][]: bar" + defs,
+			"[foo][][^1]" + defs + "\n[^1]: Note.\n",
+		} {
+			want := render.Md2HTML(md)
+			got := md
+			for i := 0; i < 2; i++ {
+				switch mode {
+				case "IR":
+					got = l.VditorIRDOM2Md(l.SpinVditorIRDOM(l.Md2VditorIRDOM(got)))
+				case "WYSIWYG":
+					got = l.VditorDOM2Md(l.SpinVditorDOM(l.Md2VditorDOM(got)))
+				case "SV":
+					got = strings.TrimSuffix(browserTextContent(util.ParseHTML(l.Md2VditorSVDOM(got))), "\n")
+				}
+				if render.Md2HTML(got) != want {
+					t.Errorf("%s pass %d: %q became %q", mode, i+1, md, got)
+					break
+				}
+			}
 		}
 	}
 }

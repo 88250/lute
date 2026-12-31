@@ -11,10 +11,22 @@
 package render
 
 import (
+	"bytes"
+
 	"github.com/88250/lute/ast"
 	"github.com/88250/lute/html"
 	"github.com/88250/lute/lex"
 )
+
+// Preserve the Markdown delimiters for destinations that cannot stand alone.
+// The definition is editable text in the Vditor DOM.
+func vditorLinkRefDest(definition *ast.Node) []byte {
+	dest := definition.FirstChild.ChildByType(ast.NodeLinkDest).Tokens
+	if 0 == len(dest) || bytes.IndexAny(dest, " \t") >= 0 {
+		return html.EscapeHTML([]byte("<" + string(dest) + ">"))
+	}
+	return html.EscapeHTML(escapeLinkRefDest(dest))
+}
 
 // renderVditorLinkRefTitle keeps the definition title in the editable Markdown
 // text. Escape the Markdown delimiter before escaping the surrounding HTML so

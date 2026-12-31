@@ -178,7 +178,7 @@ func (r *VditorSVRenderer) renderLinkRefDefBlock(node *ast.Node, entering bool) 
 
 func (r *VditorSVRenderer) renderLinkRefDef(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
-		dest := escapeLinkRefDest(node.FirstChild.ChildByType(ast.NodeLinkDest).Tokens)
+		dest := vditorLinkRefDest(node)
 		destStr := string(dest)
 		r.Tag("span", [][]string{{"class", "vditor-sv__marker--bracket"}}, false)
 		r.WriteByte(lex.ItemOpenBracket)
@@ -800,7 +800,7 @@ func (r *VditorSVRenderer) renderCloseBracket(node *ast.Node, entering bool) ast
 
 		if 3 == node.Parent.LinkType {
 			linkText := node.Parent.ChildByType(ast.NodeLinkText)
-			if nil == linkText || !bytes.EqualFold(node.Parent.LinkRefLabel, linkText.Tokens) {
+			if nil == linkText || !bytes.EqualFold(node.Parent.LinkRefLabel, linkText.Tokens) || needLinkRefBrackets(node.Parent) {
 				r.Tag("span", [][]string{{"class", "vditor-sv__marker--link"}}, false)
 				r.WriteByte(lex.ItemOpenBracket)
 				r.Write(node.Parent.LinkRefLabel)

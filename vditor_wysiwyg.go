@@ -914,6 +914,22 @@ func (lute *Lute) isTightList(list *html.Node) string {
 	return "true"
 }
 
+// 自旋时引用后面可能有零宽空格，判断相邻的标签、地址和定义时需要跳过它。
+func vditorNeedsLinkRefLabel(n *html.Node) bool {
+	for next := n.NextSibling; nil != next; next = next.NextSibling {
+		if html.TextNode == next.Type {
+			text := strings.TrimLeft(next.Data, editor.Zwsp+editor.Caret)
+			if "" == text {
+				continue
+			}
+			return '[' == text[0] || '(' == text[0] || ':' == text[0]
+		}
+		dataType := util.DomAttrValue(next, "data-type")
+		return atom.A == next.DataAtom || "link-ref" == dataType || "footnotes-ref" == dataType
+	}
+	return false
+}
+
 // 链接引用定义和后续段落之间需要空行，否则重解析时定义会被移到段落之后。
 func vditorLinkRefDefs(n *html.Node) string {
 	text := util.DomText(n)
@@ -1797,9 +1813,7 @@ func (lute *Lute) genASTByVditorDOM(n *html.Node, tree *parse.Tree) {
 			}
 			content := "[" + text + "]"
 			image := nil != n.NextSibling && "2" == util.DomAttrValue(n.NextSibling, "data-render")
-			// 相邻的方括号可能被解析为当前链接的标签。
-			next := n.NextSibling
-			if image || text != label || (nil != next && ("link-ref" == util.DomAttrValue(next, "data-type") || strings.HasPrefix(next.Data, "["))) {
+			if image || text != label || vditorNeedsLinkRefLabel(n) {
 				content += "[" + label + "]"
 			}
 			if image {
