@@ -324,9 +324,9 @@ func preBlockRefAttrs(node *ast.Node) (attrs [][]string) {
 }
 
 func (r *FormatRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]string) {
-	attrs = [][]string{{"data-type", node.TextMarkType}}
+	attrs = [][]string{{"data-type", html.EscapeHTMLStr(node.TextMarkType)}}
 	if "" != node.TextMarkFlashcardOcclusionID {
-		attrs = append(attrs, []string{"data-occlusion-id", node.TextMarkFlashcardOcclusionID})
+		attrs = append(attrs, []string{"data-occlusion-id", html.EscapeHTMLStr(node.TextMarkFlashcardOcclusionID)})
 	}
 
 	types := strings.Split(node.TextMarkType, " ")
@@ -334,8 +334,8 @@ func (r *FormatRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]string) 
 		if "pre-block-ref" == typ {
 			attrs = append(attrs, preBlockRefAttrs(node)...)
 		} else if "block-ref" == typ {
-			attrs = append(attrs, []string{"data-subtype", node.TextMarkBlockRefSubtype})
-			attrs = append(attrs, []string{"data-id", node.TextMarkBlockRefID})
+			attrs = append(attrs, []string{"data-subtype", html.EscapeHTMLStr(node.TextMarkBlockRefSubtype)})
+			attrs = append(attrs, []string{"data-id", html.EscapeHTMLStr(node.TextMarkBlockRefID)})
 		} else if "a" == typ {
 			href := node.TextMarkAHref
 			href = string(r.LinkPath([]byte(href)))

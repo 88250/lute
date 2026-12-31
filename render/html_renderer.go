@@ -1545,13 +1545,13 @@ func (r *HtmlRenderer) handleKramdownBlockIAL(node *ast.Node) {
 }
 
 func (r *HtmlRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]string) {
-	attrs = [][]string{{"data-type", node.TextMarkType}}
+	attrs = [][]string{{"data-type", html.EscapeHTMLStr(node.TextMarkType)}}
 
 	types := strings.Split(node.TextMarkType, " ")
 	for _, typ := range types {
 		if "block-ref" == typ {
-			attrs = append(attrs, []string{"data-subtype", node.TextMarkBlockRefSubtype})
-			attrs = append(attrs, []string{"data-id", node.TextMarkBlockRefID})
+			attrs = append(attrs, []string{"data-subtype", html.EscapeHTMLStr(node.TextMarkBlockRefSubtype)})
+			attrs = append(attrs, []string{"data-id", html.EscapeHTMLStr(node.TextMarkBlockRefID)})
 		} else if "a" == typ {
 			href := node.TextMarkAHref
 			href = string(r.LinkPath([]byte(href)))
