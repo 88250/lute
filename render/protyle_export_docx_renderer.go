@@ -846,6 +846,7 @@ func (r *ProtyleExportDocxRenderer) renderCodeBlock(node *ast.Node, entering boo
 			return ast.WalkSkipChildren
 		}
 
+		language = html.EscapeHTMLStr(language)
 		class := "code-block"
 		if "" != language {
 			class += " " + language

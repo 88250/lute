@@ -1271,7 +1271,7 @@ func (r *VditorRenderer) renderCodeBlockCode(node *ast.Node, entering bool) ast.
 		if 0 < len(node.Previous.CodeBlockInfo) {
 			infoWords := lex.Split(node.Previous.CodeBlockInfo, lex.ItemSpace)
 			language = string(infoWords[0])
-			attrs = append(attrs, []string{"class", "language-" + language})
+			attrs = append(attrs, []string{"class", "language-" + html.EscapeHTMLStr(language)})
 			if "mindmap" == language {
 				dataCode := EChartsMindmap(node.Tokens)
 				attrs = append(attrs, []string{"data-code", string(dataCode)})

@@ -1042,7 +1042,7 @@ func (r *ProtyleRenderer) renderCodeBlockCode(node *ast.Node, entering bool) ast
 	}
 
 	r.Tag("span", attrs, false)
-	r.WriteString(language)
+	r.WriteString(html.EscapeHTMLStr(language))
 	r.Tag("/span", nil, false)
 	r.WriteString("<span class=\"fn__flex-1\"></span>")
 	r.Tag("span", [][]string{{"class", "ariaLabel protyle-icon protyle-icon--first protyle-action__copy"}, {"data-position", "4north"}}, false)

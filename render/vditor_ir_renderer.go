@@ -436,7 +436,7 @@ func (r *VditorIRRenderer) renderCodeBlockInfoMarker(node *ast.Node, entering bo
 	if entering {
 		r.Tag("span", [][]string{{"class", "vditor-ir__marker vditor-ir__marker--info"}, {"data-type", "code-block-info"}}, false)
 		r.WriteString(editor.Zwsp)
-		r.Write(node.CodeBlockInfo)
+		r.Write(html.EscapeHTML(node.CodeBlockInfo))
 		r.Tag("/span", nil, false)
 	}
 	return ast.WalkContinue
@@ -478,7 +478,7 @@ func (r *VditorIRRenderer) renderCodeBlockCode(node *ast.Node, entering bool) as
 	if isFenced && 0 < len(node.Previous.CodeBlockInfo) {
 		infoWords := lex.Split(node.Previous.CodeBlockInfo, lex.ItemSpace)
 		language = string(infoWords[0])
-		attrs = append(attrs, []string{"class", "language-" + language})
+		attrs = append(attrs, []string{"class", "language-" + html.EscapeHTMLStr(language)})
 		if "mindmap" == language {
 			dataCode := EChartsMindmap(node.Tokens)
 			attrs = append(attrs, []string{"data-code", string(dataCode)})
