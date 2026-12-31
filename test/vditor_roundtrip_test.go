@@ -15,8 +15,33 @@ import (
 	"testing"
 
 	"github.com/88250/lute"
+	"github.com/88250/lute/ast"
 	"github.com/88250/lute/util"
 )
+
+func TestVditorImageDestinationRenderer(t *testing.T) {
+	l := lute.New()
+	const markdown = "![**bold** and `code`](https://example.com/image.png) `![code](/skip)`"
+	want := l.Md2VditorDOM(markdown)
+	var visits []string
+	l.Md2VditorDOMRendererFuncs[ast.NodeLinkDest] = func(node *ast.Node, entering bool) (string, ast.WalkStatus) {
+		if node.Parent.Type != ast.NodeImage {
+			t.Fatalf("expected an image destination, got %s", node.Parent.Type)
+		}
+		if entering {
+			visits = append(visits, node.TokensStr())
+		} else {
+			visits = append(visits, "leave")
+		}
+		return "ignored", ast.WalkContinue
+	}
+	if got := l.Md2VditorDOM(markdown); got != want {
+		t.Errorf("destination callback changed image markup: %q, want %q", got, want)
+	}
+	if got := strings.Join(visits, ","); got != "https://example.com/image.png,leave" {
+		t.Errorf("unexpected image destination visits: %q", got)
+	}
+}
 
 func markdownRoundTrips(l *lute.Lute, md string) map[string]string {
 	return map[string]string{

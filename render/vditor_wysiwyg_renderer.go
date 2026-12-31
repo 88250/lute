@@ -691,8 +691,8 @@ func (r *VditorRenderer) renderImage(node *ast.Node, entering bool) ast.WalkStat
 		}
 
 		r.WriteString("<img src=\"")
-		destTokens := node.ChildByType(ast.NodeLinkDest).Tokens
-		destTokens = r.LinkPath(destTokens)
+		dest := node.ChildByType(ast.NodeLinkDest)
+		destTokens := r.LinkPath(dest.Tokens)
 		destTokens = bytes.ReplaceAll(destTokens, editor.CaretTokens, nil)
 		r.Write(destTokens)
 		r.WriteString("\" alt=\"")
@@ -715,6 +715,14 @@ func (r *VditorRenderer) renderImage(node *ast.Node, entering bool) ast.WalkStat
 		}
 		r.Writer.Truncate(idx)
 		r.Writer.Write(imgBuf)
+		// 图片不再遍历子节点，但粘贴转存仍需收到地址回调。回调内容不属于图片说明。
+		if renderDest := r.ExtRendererFuncs[ast.NodeLinkDest]; nil != renderDest {
+			for _, enter := range []bool{true, false} {
+				if _, status := renderDest(dest, enter); ast.WalkStop == status {
+					return ast.WalkStop
+				}
+			}
+		}
 		return ast.WalkSkipChildren
 	}
 	return ast.WalkContinue
