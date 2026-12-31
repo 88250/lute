@@ -150,7 +150,9 @@ func paragraphFinalize(p *ast.Node, context *Context) (insertTable bool) {
 										p.InsertAfter(b)
 									}
 
+									// 子块已移入列表项，不再对脱离文档的段落重复解析表格或目录。
 									p.Unlink()
+									return false
 								}
 							}
 						}

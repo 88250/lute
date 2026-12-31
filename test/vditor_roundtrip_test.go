@@ -51,6 +51,29 @@ func markdownRoundTrips(l *lute.Lute, md string) map[string]string {
 	}
 }
 
+func TestTaskListTableRoundTrip(t *testing.T) {
+	l := lute.New()
+	for _, md := range []string{
+		"- [ ] \n  |a|\n  |-|\n\nx",
+		"- [ ]\n  |a|\n  |-|\n\nx",
+		"- [x] \n  |a|\n  |---|\n  |b|\n\nx",
+	} {
+		want := l.Md2HTML(md)
+		if strings.Count(want, "<table>") != 1 || !strings.Contains(want, "<th>a</th>") ||
+			!strings.Contains(want, "type=\"checkbox\"") || !strings.HasSuffix(want, "</table>\n</li>\n</ul>\n<p>x</p>\n") {
+			t.Fatalf("task, table or following paragraph lost: %q", want)
+		}
+		if strings.Contains(md, "[x]") != strings.Contains(want, "checked=") || strings.Contains(md, "|b|") != strings.Contains(want, "<td>b</td>") {
+			t.Fatalf("checked state or table row lost: %q", want)
+		}
+		for mode, got := range markdownRoundTrips(l, md) {
+			if html := l.Md2HTML(got); html != want {
+				t.Errorf("%s: %q became %q, rendered as %q", mode, md, got, html)
+			}
+		}
+	}
+}
+
 func TestTableCodePipeRoundTrip(t *testing.T) {
 	l := lute.New()
 	for _, slashes := range []int{1, 3, 5} {
