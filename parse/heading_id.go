@@ -49,10 +49,10 @@ func (t *Tree) parseHeadingID(block *ast.Node, ctx *InlineContext) (ret *ast.Nod
 		}
 	}
 
-	if t.Context.ParseOption.VditorWYSIWYG {
-		content = bytes.ReplaceAll(content, editor.CaretTokens, nil)
-	}
 	id := content[curlyBracesStart+1 : curlyBracesEnd]
+	if t.Context.ParseOption.VditorWYSIWYG {
+		id = bytes.ReplaceAll(id, editor.CaretTokens, nil)
+	}
 	ctx.pos += curlyBracesEnd + 1
 	if nil != block.LastChild {
 		block.LastChild.Tokens = bytes.TrimRight(block.LastChild.Tokens, " ")
