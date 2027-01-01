@@ -196,29 +196,14 @@ func (r *HtmlRenderer) renderCallout(node *ast.Node, entering bool) ast.WalkStat
 		r.Newline()
 		r.WriteString("<div class=\"callout-info\"><span class=\"callout-icon\">")
 		if 0 == node.CalloutIconType {
-			r.WriteString(node.CalloutIcon)
+			r.WriteString(html.EscapeHTMLStr(node.CalloutIcon))
 		} else if 1 == node.CalloutIconType {
 			r.WriteString("<img class=\"callout-img\" alt=\"\" src=\"")
 			r.WriteString(html.EscapeHTMLStr(node.CalloutIcon))
 			r.WriteString("\" />")
 		}
 		r.WriteString("</span><span class=\"callout-title\">")
-		title := calloutDisplayTitle(node)
-		titleTree := parse.Inline("", []byte(title), r.ParseOptions)
-		if nil != titleTree && nil != titleTree.Root && nil != titleTree.Root.FirstChild {
-			var inlines []*ast.Node
-			for child := titleTree.Root.FirstChild.FirstChild; nil != child; child = child.Next {
-				inlines = append(inlines, child)
-			}
-			titleTree.Root.FirstChild.Unlink()
-			for _, inline := range inlines {
-				titleTree.Root.AppendChild(inline)
-			}
-			data := NewHtmlRenderer(titleTree, r.Options, r.ParseOptions).Render()
-			r.Write(data)
-		} else {
-			r.WriteString(title)
-		}
+		r.renderCalloutTitle(node, false)
 		r.WriteString("</span></div>")
 		r.WriteString("<div class=\"callout-content\">")
 	} else {
@@ -258,20 +243,12 @@ func (r *HtmlRenderer) renderAttributeView(node *ast.Node, entering bool) ast.Wa
 
 func (r *HtmlRenderer) renderTextMark(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
-		textContent := node.TextMarkTextContent
-		if node.ParentIs(ast.NodeTableCell) {
-			if node.IsTextMarkType("code") {
-				textContent = strings.ReplaceAll(textContent, "|", "&#124;")
-			} else {
-				textContent = strings.ReplaceAll(textContent, "\\|", "|")
-			}
-			textContent = strings.ReplaceAll(textContent, "\n", "<br />")
-		}
+		textContent := textMarkHTML(node, node.TextMarkTextContent)
 
 		if node.IsTextMarkType("a") {
-			attrs := [][]string{{"href", node.TextMarkAHref}}
+			attrs := [][]string{{"href", escapeHTMLAttrVal(node.TextMarkAHref)}}
 			if "" != node.TextMarkATitle {
-				attrs = append(attrs, []string{"title", node.TextMarkATitle})
+				attrs = append(attrs, []string{"title", escapeHTMLAttrVal(node.TextMarkATitle)})
 			}
 			r.spanNodeAttrs(node, &attrs)
 			r.Tag("a", attrs, false)
@@ -279,20 +256,7 @@ func (r *HtmlRenderer) renderTextMark(node *ast.Node, entering bool) ast.WalkSta
 			r.WriteString("</a>")
 		} else if node.IsTextMarkType("inline-memo") {
 			r.WriteString(textContent)
-			lastRune, _ := utf8.DecodeLastRuneInString(node.TextMarkTextContent)
-			if "" != node.TextMarkInlineMemoContent {
-				if isCJK(lastRune) {
-					r.WriteString("<sup>（")
-					memo := node.TextMarkInlineMemoContent
-					memo = strings.ReplaceAll(memo, editor.IALValEscNewLine, " ")
-					r.WriteString(memo)
-					r.WriteString("）</sup>")
-				} else {
-					r.WriteString("<sup>(")
-					r.WriteString(strings.ReplaceAll(node.TextMarkInlineMemoContent, editor.IALValEscNewLine, " "))
-					r.WriteString(")</sup>")
-				}
-			}
+			r.renderInlineMemo(node)
 		} else {
 			attrs := r.renderTextMarkAttrs(node)
 			r.spanNodeAttrs(node, &attrs)
@@ -318,9 +282,9 @@ func (r *HtmlRenderer) renderTextMarkStandardTag(node *ast.Node, entering bool) 
 	for _, typ := range types {
 		switch typ {
 		case "a":
-			attrs := [][]string{{"href", string(r.LinkPath([]byte(node.TextMarkAHref)))}}
+			attrs := [][]string{{"href", escapeHTMLAttrVal(string(r.LinkPath([]byte(node.TextMarkAHref))))}}
 			if "" != node.TextMarkATitle {
-				attrs = append(attrs, []string{"title", node.TextMarkATitle})
+				attrs = append(attrs, []string{"title", escapeHTMLAttrVal(node.TextMarkATitle)})
 			}
 			r.Tag("a", attrs, false)
 		case "strong", "em", "code", "s", "mark", "u", "sup", "sub", "kbd":
@@ -336,15 +300,7 @@ func (r *HtmlRenderer) renderTextMarkStandardTag(node *ast.Node, entering bool) 
 	if node.IsTextMarkType("inline-math") {
 		textContent = node.TextMarkInlineMathContent
 	}
-	if node.ParentIs(ast.NodeTableCell) {
-		if node.IsTextMarkType("code") {
-			textContent = strings.ReplaceAll(textContent, "|", "&#124;")
-		} else {
-			textContent = strings.ReplaceAll(textContent, "\\|", "|")
-		}
-		textContent = strings.ReplaceAll(textContent, "\n", "<br />")
-	}
-	r.WriteString(textContent)
+	r.WriteString(textMarkHTML(node, textContent))
 
 	for i := len(types) - 1; 0 <= i; i-- {
 		switch types[i] {
@@ -357,17 +313,8 @@ func (r *HtmlRenderer) renderTextMarkStandardTag(node *ast.Node, entering bool) 
 		}
 	}
 
-	if node.IsTextMarkType("inline-memo") && "" != node.TextMarkInlineMemoContent {
-		lastRune, _ := utf8.DecodeLastRuneInString(node.TextMarkTextContent)
-		if isCJK(lastRune) {
-			r.WriteString("<sup>（")
-			r.WriteString(strings.ReplaceAll(node.TextMarkInlineMemoContent, editor.IALValEscNewLine, " "))
-			r.WriteString("）</sup>")
-		} else {
-			r.WriteString("<sup>(")
-			r.WriteString(strings.ReplaceAll(node.TextMarkInlineMemoContent, editor.IALValEscNewLine, " "))
-			r.WriteString(")</sup>")
-		}
+	if node.IsTextMarkType("inline-memo") {
+		r.renderInlineMemo(node)
 	}
 
 	if "" != style {
@@ -1556,9 +1503,9 @@ func (r *HtmlRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]string) {
 			href := node.TextMarkAHref
 			href = string(r.LinkPath([]byte(href)))
 
-			attrs = append(attrs, []string{"data-href", href})
+			attrs = append(attrs, []string{"data-href", escapeHTMLAttrVal(href)})
 			if "" != node.TextMarkATitle {
-				attrs = append(attrs, []string{"data-title", node.TextMarkATitle})
+				attrs = append(attrs, []string{"data-title", escapeHTMLAttrVal(node.TextMarkATitle)})
 			}
 		} else if "inline-math" == typ {
 			attrs = append(attrs, []string{"data-subtype", "math"})
@@ -1569,7 +1516,7 @@ func (r *HtmlRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]string) {
 				content = strings.ReplaceAll(content, "\n", "<br/>")
 			}
 			content = strings.ReplaceAll(content, editor.IALValEscNewLine, "\n")
-			attrs = append(attrs, []string{"data-content", content})
+			attrs = append(attrs, []string{"data-content", escapeHTMLAttrVal(content)})
 			attrs = append(attrs, []string{"contenteditable", "false"})
 			attrs = append(attrs, []string{"class", "render-node"})
 		} else if "file-annotation-ref" == typ {

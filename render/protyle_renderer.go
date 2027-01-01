@@ -184,7 +184,7 @@ func (r *ProtyleRenderer) renderCallout(node *ast.Node, entering bool) ast.WalkS
 		r.Tag("div", attrs, false)
 		r.WriteString("<div class=\"callout-info\" contenteditable=\"false\"><span class=\"callout-icon\">")
 		if 0 == node.CalloutIconType {
-			r.WriteString(node.CalloutIcon)
+			r.WriteString(html.EscapeHTMLStr(node.CalloutIcon))
 		} else if 1 == node.CalloutIconType {
 			r.WriteString("<img class=\"callout-img\" src=\"")
 			r.WriteString(html.EscapeHTMLStr(node.CalloutIcon))
@@ -194,23 +194,7 @@ func (r *ProtyleRenderer) renderCallout(node *ast.Node, entering bool) ast.WalkS
 		r.WriteString("</span><span contenteditable=\"true\" spellcheck=\"")
 		r.WriteString(strconv.FormatBool(r.Options.Spellcheck))
 		r.WriteString("\" class=\"callout-title\">")
-		title := calloutDisplayTitle(node)
-
-		titleTree := parse.Inline("", []byte(title), r.ParseOptions)
-		if nil != titleTree && nil != titleTree.Root && nil != titleTree.Root.FirstChild {
-			var inlines []*ast.Node
-			for child := titleTree.Root.FirstChild.FirstChild; nil != child; child = child.Next {
-				inlines = append(inlines, child)
-			}
-			titleTree.Root.FirstChild.Unlink()
-			for _, inline := range inlines {
-				titleTree.Root.AppendChild(inline)
-			}
-			data := NewProtyleRenderer(titleTree, r.Options, r.ParseOptions).Render()
-			r.Write(data)
-		} else {
-			r.WriteString(title)
-		}
+		r.renderCalloutTitle(node, true)
 		r.WriteString("</span></div>")
 		r.WriteString("<div class=\"callout-content\">")
 	} else {
@@ -294,15 +278,7 @@ func (r *ProtyleRenderer) renderTextMark(node *ast.Node, entering bool) ast.Walk
 		if parse.ContainTextMark(node, "code", "kbd", "tag", "sup", "sub") {
 			r.WriteString(editor.WordJoiner)
 		}
-		textContent := node.TextMarkTextContent
-		if node.ParentIs(ast.NodeTableCell) {
-			if node.IsTextMarkType("code") {
-				textContent = strings.ReplaceAll(textContent, "|", "&#124;")
-			} else {
-				textContent = strings.ReplaceAll(textContent, "\\|", "|")
-			}
-			textContent = strings.ReplaceAll(textContent, "\n", "<br />")
-		}
+		textContent := textMarkHTML(node, node.TextMarkTextContent)
 		r.WriteString(textContent)
 	} else {
 		r.WriteString("</span>")

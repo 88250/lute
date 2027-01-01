@@ -267,7 +267,7 @@ func (r *FormatRenderer) renderTextMark(node *ast.Node, entering bool) ast.WalkS
 
 		attrs := r.renderTextMarkAttrs(node)
 		r.Tag("span", attrs, false)
-		textContent := node.TextMarkTextContent
+		textContent := escapeHTMLText(node.TextMarkTextContent)
 		if node.ParentIs(ast.NodeTableCell) {
 			textContent = strings.ReplaceAll(textContent, "\\|", "|")
 			if !node.IsTextMarkType("code") {
@@ -345,14 +345,14 @@ func (r *FormatRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]string) 
 				href = strings.ReplaceAll(href, "|", "\\|")
 			}
 
-			attrs = append(attrs, []string{"data-href", href})
+			attrs = append(attrs, []string{"data-href", escapeHTMLAttrVal(href)})
 			if "" != node.TextMarkATitle {
 				title := node.TextMarkATitle
 				if node.ParentIs(ast.NodeTableCell) {
 					title = strings.ReplaceAll(title, "\\|", "|")
 					title = strings.ReplaceAll(title, "|", "\\|")
 				}
-				attrs = append(attrs, []string{"data-title", title})
+				attrs = append(attrs, []string{"data-title", escapeHTMLAttrVal(title)})
 			}
 		} else if "inline-math" == typ {
 			attrs = append(attrs, []string{"data-subtype", "math"})

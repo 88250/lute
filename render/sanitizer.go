@@ -251,3 +251,60 @@ var eventAttrs = map[string]interface{}{
 	"http-equiv": nil,
 	"formaction": nil,
 }
+
+// 旧版备注可包含行内 HTML，普通文本中的实体已在保存时转义。
+// 仅重建配对的行内格式和链接，其他标记按文本输出。
+func inlineMemoHTML(content string) string {
+	content = strings.ReplaceAll(content, editor.IALValEscNewLine, " ")
+	if !strings.Contains(content, "<") {
+		return content
+	}
+	var out strings.Builder
+	var stack []string
+	z := html.NewTokenizer(strings.NewReader(content))
+	for {
+		typ := z.Next()
+		if html.ErrorToken == typ {
+			if len(stack) != 0 || len(z.Raw()) != 0 {
+				return escapeHTMLText(content)
+			}
+			return out.String()
+		}
+		raw := string(z.Raw())
+		if html.TextToken == typ {
+			out.WriteString(escapeHTMLText(raw))
+			continue
+		}
+		token := z.Token()
+		switch token.Data {
+		case "br":
+			if html.StartTagToken == typ || html.SelfClosingTagToken == typ {
+				out.WriteString("<br>")
+				continue
+			}
+		case "b", "strong", "i", "em", "u", "s", "del", "sup", "sub", "code", "kbd", "mark", "span", "a":
+			switch typ {
+			case html.StartTagToken:
+				stack = append(stack, token.Data)
+				attrs := token.Attr
+				token.Attr = nil
+				if "a" == token.Data {
+					for _, attr := range sanitizeAttrs(attrs) {
+						if "href" == attr.Key || "title" == attr.Key {
+							token.Attr = append(token.Attr, attr)
+						}
+					}
+				}
+				out.WriteString(token.String())
+				continue
+			case html.EndTagToken:
+				if n := len(stack); n > 0 && stack[n-1] == token.Data {
+					stack = stack[:n-1]
+					out.WriteString(token.String())
+					continue
+				}
+			}
+		}
+		out.WriteString(escapeHTMLText(raw))
+	}
+}

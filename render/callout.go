@@ -106,3 +106,24 @@ func calloutInlineTree(markdown string, options *parse.Options) *parse.Tree {
 	}
 	return tree
 }
+
+// 标题保留 Markdown 和思源行级标记，未解析为这些节点的原始 HTML 仅作为文本显示。
+func (r *BaseRenderer) renderCalloutTitle(node *ast.Node, editable bool) {
+	tree := calloutInlineTree(calloutDisplayTitle(node), r.ParseOptions)
+	if nil == tree || nil == tree.Root || nil == tree.Root.FirstChild {
+		return
+	}
+	ast.Walk(tree.Root, func(n *ast.Node, entering bool) ast.WalkStatus {
+		if entering && ast.NodeInlineHTML == n.Type {
+			n.Type = ast.NodeText
+		}
+		return ast.WalkContinue
+	})
+	opts := *r.Options
+	opts.Sanitize = true
+	if editable {
+		r.Write(NewProtyleRenderer(tree, &opts, r.ParseOptions).Render())
+	} else {
+		r.Write(NewHtmlRenderer(tree, &opts, r.ParseOptions).Render())
+	}
+}

@@ -178,21 +178,12 @@ func (r *ProtylePreviewRenderer) renderCallout(node *ast.Node, entering bool) as
 		node.KramdownIAL = append(node.KramdownIAL, []string{"data-subtype", html.EscapeHTMLStr(node.CalloutType)})
 		r.renderBlockquote(node, entering)
 		r.WriteString("<p>")
-		title := calloutDisplayTitle(node)
 		if "" != node.CalloutIcon {
-			if 1 == node.CalloutIconType {
-				icon := ast.GetCalloutIcon(node.CalloutType)
-				if "" == icon {
-					icon = "✏️"
-				}
-			}
-			title = node.CalloutIcon + " " + title
+			r.WriteString(html.EscapeHTMLStr(node.CalloutIcon))
+			r.WriteByte(lex.ItemSpace)
 		}
-
-		if strings.TrimSpace(title) != "" {
-			r.WriteString(title)
-			r.Newline()
-		}
+		r.renderCalloutTitle(node, false)
+		r.Newline()
 		r.WriteString("</p>")
 	} else {
 		r.renderBlockquote(node, entering)
@@ -227,20 +218,12 @@ func (r *ProtylePreviewRenderer) renderAttributeView(node *ast.Node, entering bo
 
 func (r *ProtylePreviewRenderer) renderTextMark(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
-		textContent := node.TextMarkTextContent
-		if node.ParentIs(ast.NodeTableCell) {
-			if node.IsTextMarkType("code") {
-				textContent = strings.ReplaceAll(textContent, "|", "&#124;")
-			} else {
-				textContent = strings.ReplaceAll(textContent, "\\|", "|")
-			}
-			textContent = strings.ReplaceAll(textContent, "\n", "<br />")
-		}
+		textContent := textMarkHTML(node, node.TextMarkTextContent)
 
 		if node.IsTextMarkType("a") {
-			attrs := [][]string{{"href", node.TextMarkAHref}}
+			attrs := [][]string{{"href", escapeHTMLAttrVal(node.TextMarkAHref)}}
 			if "" != node.TextMarkATitle {
-				attrs = append(attrs, []string{"title", node.TextMarkATitle})
+				attrs = append(attrs, []string{"title", escapeHTMLAttrVal(node.TextMarkATitle)})
 			}
 			r.spanNodeAttrs(node, &attrs)
 			if "" != node.TextMarkType {
@@ -259,22 +242,7 @@ func (r *ProtylePreviewRenderer) renderTextMark(node *ast.Node, entering bool) a
 				return ast.WalkContinue
 			}
 
-			if "" != node.TextMarkInlineMemoContent {
-				lastRune, _ := utf8.DecodeLastRuneInString(node.TextMarkTextContent)
-				if isCJK(lastRune) {
-					r.WriteString("<sup>（")
-					memo := node.TextMarkInlineMemoContent
-					memo = strings.ReplaceAll(memo, editor.IALValEscNewLine, " ")
-					r.WriteString(memo)
-					r.WriteString("）</sup>")
-				} else {
-					r.WriteString("<sup>(")
-					memo := node.TextMarkInlineMemoContent
-					memo = strings.ReplaceAll(memo, editor.IALValEscNewLine, " ")
-					r.WriteString(memo)
-					r.WriteString(")</sup>")
-				}
-			}
+			r.renderInlineMemo(node)
 		} else {
 			attrs := r.renderTextMarkAttrs(node)
 			r.spanNodeAttrs(node, &attrs)
@@ -1575,9 +1543,9 @@ func (r *ProtylePreviewRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]
 			href := node.TextMarkAHref
 			href = string(r.LinkPath([]byte(href)))
 
-			attrs = append(attrs, []string{"data-href", href})
+			attrs = append(attrs, []string{"data-href", escapeHTMLAttrVal(href)})
 			if "" != node.TextMarkATitle {
-				attrs = append(attrs, []string{"data-title", node.TextMarkATitle})
+				attrs = append(attrs, []string{"data-title", escapeHTMLAttrVal(node.TextMarkATitle)})
 			}
 		} else if "inline-math" == typ {
 			attrs = append(attrs, []string{"data-subtype", "math"})
@@ -1588,7 +1556,7 @@ func (r *ProtylePreviewRenderer) renderTextMarkAttrs(node *ast.Node) (attrs [][]
 				content = strings.ReplaceAll(content, "\n", "<br/>")
 			}
 			content = strings.ReplaceAll(content, editor.IALValEscNewLine, "\n")
-			attrs = append(attrs, []string{"data-content", content})
+			attrs = append(attrs, []string{"data-content", escapeHTMLAttrVal(content)})
 			attrs = append(attrs, []string{"contenteditable", "false"})
 			attrs = append(attrs, []string{"class", "render-node"})
 		} else if "file-annotation-ref" == typ {

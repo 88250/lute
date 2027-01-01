@@ -720,11 +720,40 @@ func safeHTMLAttrName(name string) bool {
 	return true
 }
 
-// escapeHTMLAttrVal 转义属性值中的标签定界符和引号，防止未转义的 IAL 值闭合属性并注入 HTML。
-func escapeHTMLAttrVal(value string) string {
+// 文本标记通常已保存为 HTML 实体，只转义仍为原字符的尖括号，避免重复转义。
+func escapeHTMLText(value string) string {
 	value = strings.ReplaceAll(value, "<", "&lt;")
-	value = strings.ReplaceAll(value, ">", "&gt;")
-	return strings.ReplaceAll(value, "\"", "&quot;")
+	return strings.ReplaceAll(value, ">", "&gt;")
+}
+
+func escapeHTMLAttrVal(value string) string {
+	return strings.ReplaceAll(escapeHTMLText(value), "\"", "&quot;")
+}
+
+func textMarkHTML(node *ast.Node, content string) string {
+	content = escapeHTMLText(content)
+	if node.ParentIs(ast.NodeTableCell) {
+		if node.IsTextMarkType("code") {
+			content = strings.ReplaceAll(content, "|", "&#124;")
+		} else {
+			content = strings.ReplaceAll(content, "\\|", "|")
+		}
+		content = strings.ReplaceAll(content, "\n", "<br />")
+	}
+	return content
+}
+
+func (r *BaseRenderer) renderInlineMemo(node *ast.Node) {
+	if "" == node.TextMarkInlineMemoContent {
+		return
+	}
+	open, close := "<sup>(", ")</sup>"
+	if last, _ := utf8.DecodeLastRuneInString(node.TextMarkTextContent); isCJK(last) {
+		open, close = "<sup>（", "）</sup>"
+	}
+	r.WriteString(open)
+	r.WriteString(inlineMemoHTML(node.TextMarkInlineMemoContent))
+	r.WriteString(close)
 }
 
 // safeIALAttrs 过滤 IAL 属性名并转义属性值，供直接写入 HTML 的 IAL 使用。

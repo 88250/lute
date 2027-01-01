@@ -180,13 +180,13 @@ func (r *ProtyleExportDocxRenderer) Render() (output []byte) {
 func (r *ProtyleExportDocxRenderer) renderCallout(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
 		r.Newline()
-		r.Tag("blockquote", node.KramdownIAL, false)
+		r.Tag("blockquote", safeIALAttrs(node.KramdownIAL), false)
 		r.Newline()
-		title := node.CalloutIcon + " " + node.CalloutTitle
-		if strings.TrimSpace(title) != "" {
+		if "" != node.CalloutIcon {
+			r.WriteString(html.EscapeHTMLStr(node.CalloutIcon))
 			r.WriteByte(lex.ItemSpace)
-			r.WriteString(title)
 		}
+		r.renderCalloutTitle(node, false)
 		r.Newline()
 	} else {
 		r.Newline()
@@ -244,15 +244,15 @@ func (r *ProtyleExportDocxRenderer) renderHTMLTag0(node *ast.Node, currentTextMa
 	attrs := [][]string{}
 	style := node.IALAttr("style")
 	if "" != style {
-		attrs = append(attrs, []string{"style", style})
+		attrs = append(attrs, []string{"style", escapeHTMLAttrVal(style)})
 	}
 
 	switch currentTextMarkType {
 	case "a":
 		if entering {
-			attrs := [][]string{{"href", node.TextMarkAHref}}
+			attrs := [][]string{{"href", escapeHTMLAttrVal(node.TextMarkAHref)}}
 			if "" != node.TextMarkATitle {
-				attrs = append(attrs, []string{"title", node.TextMarkATitle})
+				attrs = append(attrs, []string{"title", escapeHTMLAttrVal(node.TextMarkATitle)})
 			}
 			r.Tag("a", attrs, false)
 
@@ -261,7 +261,7 @@ func (r *ProtyleExportDocxRenderer) renderHTMLTag0(node *ast.Node, currentTextMa
 		}
 	case "inline-memo":
 		if entering {
-			r.WriteString(node.TextMarkTextContent)
+			r.WriteString(escapeHTMLText(node.TextMarkTextContent))
 		}
 
 		if node.IsNextSameInlineMemo() {
@@ -361,23 +361,17 @@ func (r *ProtyleExportDocxRenderer) renderHTMLTag0(node *ast.Node, currentTextMa
 }
 
 func (r *ProtyleExportDocxRenderer) getTextMarkTextContent(node *ast.Node) (ret string) {
-	ret = node.TextMarkTextContent
+	ret = escapeHTMLText(node.TextMarkTextContent)
 	if node.IsTextMarkType("a") || node.IsTextMarkType("block-ref") || node.IsTextMarkType("file-annotation-ref") {
 		if "" == node.TextMarkInlineMemoContent {
-			content := node.TextMarkTextContent
-			content = strings.ReplaceAll(content, editor.IALValEscNewLine, " ")
-			ret = content
+			ret = strings.ReplaceAll(ret, editor.IALValEscNewLine, " ")
 		} else {
-			content := node.TextMarkInlineMemoContent
-			content = strings.ReplaceAll(content, editor.IALValEscNewLine, " ")
-			ret = content
+			ret = inlineMemoHTML(node.TextMarkInlineMemoContent)
 		}
 	} else if node.IsTextMarkType("inline-memo") {
-		content := node.TextMarkInlineMemoContent
-		content = strings.ReplaceAll(content, editor.IALValEscNewLine, " ")
-		ret = content
+		ret = inlineMemoHTML(node.TextMarkInlineMemoContent)
 	} else if node.IsTextMarkType("inline-math") {
-		ret = node.TextMarkInlineMathContent
+		ret = escapeHTMLText(node.TextMarkInlineMathContent)
 	}
 
 	if node.ParentIs(ast.NodeTableCell) {
