@@ -29,6 +29,9 @@ type formatTest struct {
 
 var formatTests = []formatTest{
 
+	{"56", "` ``a`` `\n", "` ``a`` `\n"},
+	{"55", "`` a` ``\n", "`` a` ``\n"},
+	{"54", "`` `a ``\n", "`` `a ``\n"},
 	{"53", "foo$bar$\n", "foo $bar$\n"},
 	{"52", "[foo](bar \"&quot;baz&quot;\")", "[foo](bar \"&quot;baz&quot;\")\n"},
 	{"51", "[foo](bar \"\\\"baz\\\"\")", "[foo](bar \"&quot;baz&quot;\")\n"},

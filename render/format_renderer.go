@@ -1607,11 +1607,9 @@ func (r *FormatRenderer) renderCodeSpanOpenMarker(node *ast.Node, entering bool)
 		r.WriteByte(lex.ItemBacktick)
 		if 1 < node.Parent.CodeMarkerLen {
 			r.WriteByte(lex.ItemBacktick)
-			text := util.BytesToStr(node.Next.Tokens)
-			firstc, _ := utf8.DecodeRuneInString(text)
-			if '`' == firstc {
-				r.WriteByte(lex.ItemSpace)
-			}
+		}
+		if needPadCodeSpan(node.Parent) {
+			r.WriteByte(lex.ItemSpace)
 		}
 	}
 	return ast.WalkContinue
@@ -1631,12 +1629,10 @@ func (r *FormatRenderer) renderCodeSpanContent(node *ast.Node, entering bool) as
 
 func (r *FormatRenderer) renderCodeSpanCloseMarker(node *ast.Node, entering bool) ast.WalkStatus {
 	if entering {
+		if needPadCodeSpan(node.Parent) {
+			r.WriteByte(lex.ItemSpace)
+		}
 		if 1 < node.Parent.CodeMarkerLen {
-			text := util.BytesToStr(node.Previous.Tokens)
-			lastc, _ := utf8.DecodeLastRuneInString(text)
-			if '`' == lastc {
-				r.WriteByte(lex.ItemSpace)
-			}
 			r.WriteByte(lex.ItemBacktick)
 		}
 		r.WriteByte(lex.ItemBacktick)

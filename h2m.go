@@ -111,6 +111,20 @@ func (lute *Lute) HTMLNode2Tree(n *html.Node) (ret *parse.Tree) {
 			return ast.WalkContinue
 		})
 	}
+	// 代码内容包含反引号时确定标记符长度，首尾补空格由渲染器处理，这里不能修改代码原文
+	ast.Walk(ret.Root, func(node *ast.Node, entering bool) ast.WalkStatus {
+		if !entering || ast.NodeCodeSpanContent != node.Type || 0 != node.Parent.CodeMarkerLen || !bytes.Contains(node.Tokens, []byte("`")) {
+			return ast.WalkContinue
+		}
+		node.Parent.CodeMarkerLen = 2
+		for _, run := range bytes.FieldsFunc(node.Tokens, func(r rune) bool { return '`' != r }) {
+			if 2 == len(run) {
+				// 内容中存在连续两个反引号时不能使用两个反引号作为标记符，否则会提前结束代码
+				node.Parent.CodeMarkerLen = 1
+			}
+		}
+		return ast.WalkContinue
+	})
 	return ret
 }
 
@@ -1188,9 +1202,6 @@ func (lute *Lute) genASTByDOM(n *html.Node, tree *parse.Tree) {
 				for i, line := range lines {
 					if 0 < len(line) {
 						code := &ast.Node{Type: ast.NodeCodeSpan}
-						if bytes.Contains(line, []byte("`")) {
-							node.CodeMarkerLen = 2
-						}
 						code.AppendChild(&ast.Node{Type: ast.NodeCodeSpanOpenMarker, Tokens: []byte("`")})
 						code.AppendChild(&ast.Node{Type: ast.NodeCodeSpanContent, Tokens: line})
 						code.AppendChild(&ast.Node{Type: ast.NodeCodeSpanCloseMarker, Tokens: []byte("`")})
@@ -1285,23 +1296,9 @@ func (lute *Lute) genASTByDOM(n *html.Node, tree *parse.Tree) {
 			code = bytes.ReplaceAll(code, []byte("\n"), []byte(" "))
 		}
 
-		content := &ast.Node{Type: ast.NodeCodeSpanContent, Tokens: code}
 		node.Type = ast.NodeCodeSpan
-		if bytes.Contains(code, []byte("```")) {
-			node.CodeMarkerLen = 2
-		} else if bytes.Contains(code, []byte("``")) {
-			node.CodeMarkerLen = 1
-		} else if bytes.Contains(code, []byte("`")) {
-			node.CodeMarkerLen = 2
-		}
 		node.AppendChild(&ast.Node{Type: ast.NodeCodeSpanOpenMarker, Tokens: []byte("`")})
-		if bytes.Contains(code, []byte("``")) {
-			content.Tokens = append([]byte(" "), content.Tokens...)
-		}
-		node.AppendChild(content)
-		if bytes.Contains(code, []byte("``")) {
-			content.Tokens = append(content.Tokens, ' ')
-		}
+		node.AppendChild(&ast.Node{Type: ast.NodeCodeSpanContent, Tokens: code})
 		node.AppendChild(&ast.Node{Type: ast.NodeCodeSpanCloseMarker, Tokens: []byte("`")})
 		tree.Context.Tip.AppendChild(node)
 		tree.Context.Tip = node
@@ -1744,9 +1741,6 @@ func (lute *Lute) genASTByDOM(n *html.Node, tree *parse.Tree) {
 
 				code := &ast.Node{Type: ast.NodeCodeSpan}
 				content := util.StrToBytes(util.DomText(n))
-				if bytes.Contains(content, []byte("`")) {
-					node.CodeMarkerLen = 2
-				}
 				code.AppendChild(&ast.Node{Type: ast.NodeCodeSpanOpenMarker, Tokens: []byte("`")})
 				code.AppendChild(&ast.Node{Type: ast.NodeCodeSpanContent, Tokens: content})
 				code.AppendChild(&ast.Node{Type: ast.NodeCodeSpanCloseMarker, Tokens: []byte("`")})
