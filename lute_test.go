@@ -41,3 +41,20 @@ func TestProtyleExportMdNodeSyncReleasesSourceTree(t *testing.T) {
 		})
 	}
 }
+
+func TestBlockDOM2TreeWithMaxDepth(t *testing.T) {
+	engine := New()
+	for _, input := range []string{"<div><span>text</span></div>", "<div><br><br></div>", "<!-- comment -->", ""} {
+		if engine.BlockDOM2TreeWithMaxDepth(input, 2) == nil {
+			t.Errorf("rejected %q within the depth limit", input)
+		}
+	}
+	for _, input := range []string{"<div><div><div>", "<div/><div/><div/>", "<table><tr><td>cell</td></tr></table>"} {
+		if engine.BlockDOM2TreeWithMaxDepth(input, 2) != nil {
+			t.Errorf("accepted %q beyond the depth limit", input)
+		}
+		if engine.BlockDOM2Tree(input) == nil {
+			t.Errorf("limit leaked to ordinary conversion for %q", input)
+		}
+	}
+}

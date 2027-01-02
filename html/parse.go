@@ -27,7 +27,8 @@ type parser struct {
 	doc *Node
 	// The stack of open elements (section 12.2.4.2) and active formatting
 	// elements (section 12.2.4.3).
-	oe, afe nodeStack
+	oe, afe  nodeStack
+	maxDepth int
 	// Element pointers (section 12.2.4.4).
 	head, form *Node
 	// Other parsing state flags (section 12.2.4.5).
@@ -2285,8 +2286,40 @@ func (p *parser) parse() error {
 		}
 
 		p.parseCurrentToken()
+		if p.maxDepth > 0 && len(p.oe) > p.maxDepth {
+			return errMaxDepth
+		}
+	}
+	// HTML tree construction may reparent nodes. Check the final tree without recursion.
+	if p.maxDepth > 0 && exceedsDepth(p.doc, p.maxDepth) {
+		return errMaxDepth
 	}
 	return nil
+}
+
+var errMaxDepth = errors.New("html: maximum element depth exceeded")
+
+func exceedsDepth(root *Node, limit int) bool {
+	depth := 1
+	for n := root.FirstChild; n != nil; {
+		if n.Type == ElementNode && depth > limit {
+			return true
+		}
+		if n.FirstChild != nil {
+			n = n.FirstChild
+			depth++
+			continue
+		}
+		for n != root && n.NextSibling == nil {
+			n = n.Parent
+			depth--
+		}
+		if n == root {
+			break
+		}
+		n = n.NextSibling
+	}
+	return false
 }
 
 // Parse returns the parse tree for the HTML from the given Reader.
@@ -2315,6 +2348,12 @@ func ParseFragment(r io.Reader, context *Node) ([]*Node, error) {
 
 // ParseOption configures a parser.
 type ParseOption func(p *parser)
+
+// ParseOptionMaxDepth bounds the open element stack and the final element depth,
+// including implied elements. A non-positive limit leaves parsing unrestricted.
+func ParseOptionMaxDepth(limit int) ParseOption {
+	return func(p *parser) { p.maxDepth = limit }
+}
 
 // ParseOptionEnableScripting configures the scripting flag.
 // https://html.spec.whatwg.org/multipage/webappapis.html#enabling-and-disabling-scripting

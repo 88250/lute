@@ -354,7 +354,12 @@ func (lute *Lute) RenderNodeBlockDOM(node *ast.Node) string {
 	return renderer.Writer.String()
 }
 
-func (lute *Lute) BlockDOM2Tree(htmlStr string) (ret *parse.Tree) {
+func (lute *Lute) BlockDOM2Tree(htmlStr string) *parse.Tree {
+	return lute.BlockDOM2TreeWithMaxDepth(htmlStr, 0)
+}
+
+// BlockDOM2TreeWithMaxDepth 限制正文元素的嵌套深度，超限或解析失败时返回 nil。非正数表示不限制。
+func (lute *Lute) BlockDOM2TreeWithMaxDepth(htmlStr string, maxDepth int) (ret *parse.Tree) {
 	htmlStr = strings.ReplaceAll(htmlStr, "\n<wbr>\n</strong>", "</strong>\n<wbr>\n")
 	htmlStr = strings.ReplaceAll(htmlStr, "\n<wbr>\n</em>", "</em>\n<wbr>\n")
 	htmlStr = strings.ReplaceAll(htmlStr, "\n<wbr>\n</s>", "</s>\n<wbr>\n")
@@ -390,7 +395,13 @@ func (lute *Lute) BlockDOM2Tree(htmlStr string) (ret *parse.Tree) {
 	}
 
 	// 将字符串解析为 DOM 树
-	htmlRoot := util.ParseHTML(htmlStr)
+	var htmlRoot *html.Node
+	if maxDepth > 0 {
+		// 解析器还会补齐 html 和 body 两层。
+		htmlRoot = util.ParseHTMLWithOptions(htmlStr, html.ParseOptionMaxDepth(maxDepth+2))
+	} else {
+		htmlRoot = util.ParseHTML(htmlStr)
+	}
 	if nil == htmlRoot {
 		return
 	}

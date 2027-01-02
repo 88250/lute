@@ -20,8 +20,11 @@ import (
 )
 
 func ParseHTML(htmlStr string) *html.Node {
-	reader := strings.NewReader(htmlStr)
-	doc, err := html.Parse(reader)
+	return ParseHTMLWithOptions(htmlStr)
+}
+
+func ParseHTMLWithOptions(htmlStr string, opts ...html.ParseOption) *html.Node {
+	doc, err := html.ParseWithOptions(strings.NewReader(htmlStr), opts...)
 	if nil != err {
 		return nil
 	}
