@@ -243,9 +243,10 @@ func (t *Tree) parseCloseBracket(ctx *InlineContext) *ast.Node {
 			openParen = passed[0:1]
 			closeParen = passed[len(passed)-1:]
 			matched = lex.ItemCloseParen == passed[len(passed)-1]
-			if matched && 1 < len(remains) {
+			if matched && 1 < len(remains) && lex.ItemLess != passed[1] {
 				// 如果 passed 是 ) 结尾，则继续判断 remains 是否以空白开头，是的话后面可能还有标题
 				// 解决 [foo](bar.com(baz) "bar.com(baz)") 这种情况，测试用例 debug_test.go #75
+				// 尖括号包裹的链接地址在 > 处已经结束，其后的 ) 必定是链接的结尾，不需要判断
 				matched = !lex.IsWhitespace(remains[0])
 			}
 
